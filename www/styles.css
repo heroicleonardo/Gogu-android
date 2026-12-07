@@ -3632,3 +3632,175 @@ body.android-app {
     border-radius: 16px;
   }
 }
+
+
+/* =====================================================================
+   SPOTIFY MUSIC INTEGRATION & PERSISTENT MINI-PLAYER DOCK
+   ===================================================================== */
+.btn-spotify {
+  background: linear-gradient(135deg, #1ed760, #1db954);
+  color: #05130a;
+  font-weight: 800;
+}
+.btn-spotify:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.spotify-panel {
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(16, 40, 26, 0.55), rgba(8, 16, 26, 0.72));
+  border: 1px solid rgba(29, 185, 84, 0.35);
+}
+
+.spotify-status-badge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+.spotify-status-badge.connected {
+  background: rgba(29, 185, 84, 0.22);
+  border: 1px solid rgba(29, 185, 84, 0.55);
+  color: #86efac;
+}
+
+.spotify-tabs-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.spotify-tabs-row .btn.active {
+  background: #1db954;
+  color: #041209;
+  font-weight: 800;
+}
+
+.spotify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.spotify-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 4px;
+}
+
+.spotify-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(6, 12, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.spotify-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.spotify-item-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.spotify-item-meta strong,
+.spotify-item-meta span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotify-config-details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.spotify-config-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Floating collapsible Spotify Mini-Dock */
+.spotify-mini-dock {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: min(340px, calc(100vw - 24px));
+  border-radius: 14px;
+  background: rgba(8, 16, 26, 0.96);
+  border: 1.5px solid rgba(29, 185, 84, 0.6);
+  box-shadow: 0 0 24px rgba(29, 185, 84, 0.25), 0 12px 32px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+}
+
+.spotify-mini-dock.hidden {
+  display: none;
+}
+
+.spotify-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(16, 40, 26, 0.65);
+  border-bottom: 1px solid rgba(29, 185, 84, 0.25);
+}
+
+.spotify-dock-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.spotify-dock-meta strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spotify-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #1db954;
+  box-shadow: 0 0 8px #1ed760;
+  flex-shrink: 0;
+}
+
+.spotify-dock-iframe-wrap {
+  padding: 6px;
+}
+
+.spotify-mini-dock.collapsed .spotify-dock-iframe-wrap {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}

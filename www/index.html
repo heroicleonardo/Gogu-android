@@ -798,6 +798,60 @@
           <div id="room-music-list" class="music-list">
             <div class="empty-downloaded muted small">Join or host a lobby to see shared music from other players.</div>
           </div>
+
+          <div class="divider"></div>
+
+          <div class="spotify-panel">
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;color:#1DB954;">Spotify Music</h3>
+                <span id="spotify-status-badge" class="spotify-status-badge">Not Signed In</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btn-spotify-signin" class="btn btn-sm btn-spotify">Sign in with Spotify</button>
+                <button type="button" id="btn-spotify-signout" class="btn btn-sm btn-danger hidden">Sign Out</button>
+              </div>
+            </div>
+            <p class="muted small" style="margin:4px 0 10px;">
+              Sign into Spotify to browse and play your <strong>Playlists</strong> &amp; <strong>Liked Songs</strong>, or paste any Spotify playlist, album, or track link below to play right inside Gogu!
+            </p>
+
+            <div class="form-row" style="margin-bottom:8px;">
+              <label for="input-spotify-link">Play Any Spotify Track / Playlist Link (Works Instantly)</label>
+              <div class="inline-group">
+                <input id="input-spotify-link" type="text" placeholder="https://open.spotify.com/playlist/... or track link" style="flex:1;" />
+                <button type="button" id="btn-spotify-play-link" class="btn btn-sm btn-spotify">Play</button>
+              </div>
+            </div>
+
+            <div id="spotify-library-section" class="spotify-library-section hidden">
+              <div class="spotify-tabs-row">
+                <button type="button" class="btn btn-xs btn-secondary active" data-spotify-tab="playlists">My Playlists</button>
+                <button type="button" class="btn btn-xs btn-secondary" data-spotify-tab="liked">Liked Songs</button>
+                <button type="button" class="btn btn-xs btn-secondary" data-spotify-tab="search">Search</button>
+              </div>
+              <div class="inline-group" style="margin:8px 0;">
+                <input id="input-spotify-search" type="text" placeholder="Search songs or playlists on Spotify..." style="flex:1;" />
+                <button type="button" id="btn-spotify-search" class="btn btn-xs btn-spotify">Search</button>
+              </div>
+              <div id="spotify-library-list" class="spotify-list"></div>
+            </div>
+
+            <h4 style="margin:10px 0 6px;font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Recent Spotify Picks</h4>
+            <div id="spotify-recent-list" class="spotify-list"></div>
+
+            <details class="spotify-config-details">
+              <summary class="muted small">Spotify Sign-In Setup (Client ID)</summary>
+              <div class="form-row" style="margin-top:8px;">
+                <label for="input-spotify-client-id">Spotify Developer App Client ID</label>
+                <div class="inline-group">
+                  <input id="input-spotify-client-id" type="text" placeholder="Paste Spotify Client ID from developer.spotify.com" style="flex:1;" />
+                  <button type="button" id="btn-save-spotify-client-id" class="btn btn-xs btn-secondary">Save</button>
+                </div>
+                <span class="muted small">Add this Redirect URI in your Spotify Developer App: <code id="spotify-redirect-hint">https://playgogu.web.app/</code></span>
+              </div>
+            </details>
+          </div>
         </section>
       </div>
     </main>
@@ -966,6 +1020,21 @@
     </div>
   </div>
 
+  <!-- Persistent Collapsible Spotify Mini-Player Dock (plays across Play Table & Menus) -->
+  <aside id="spotify-mini-dock" class="spotify-mini-dock hidden" aria-label="Spotify Player">
+    <div class="spotify-dock-head">
+      <div class="spotify-dock-meta">
+        <span class="spotify-dot"></span>
+        <strong id="spotify-dock-title">Spotify</strong>
+      </div>
+      <div class="btn-row" style="gap:6px;">
+        <button type="button" id="btn-spotify-dock-toggle" class="btn btn-xs btn-secondary">Minimize</button>
+        <button type="button" id="btn-spotify-dock-close" class="btn btn-xs btn-danger">×</button>
+      </div>
+    </div>
+    <div id="spotify-dock-iframe-wrap" class="spotify-dock-iframe-wrap"></div>
+  </aside>
+
   <audio id="gogu-music-audio" loop preload="auto"></audio>
   <div id="card-fx-layer" class="card-fx-layer" aria-hidden="true"></div>
   <div id="turn-sweep-notifier" class="turn-sweep-notifier hidden" aria-live="assertive" aria-atomic="true">
@@ -988,6 +1057,7 @@
   <script src="js/googleAccount.js"></script>
   <script src="js/sfx.js"></script>
   <script src="js/musicAndProfile.js"></script>
+  <script src="js/spotifyMusic.js"></script>
   <script src="js/themeStudio.js"></script>
   <script src="js/effectsMenu.js"></script>
   <script src="js/app.js"></script>
