@@ -1,0 +1,19 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+tools/*.exe
+*.log
+
+# Android Gradle build caches & local paths
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

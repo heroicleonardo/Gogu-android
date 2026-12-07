@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gogu</string>
+    <string name="title_activity_main">Gogu</string>
+    <string name="package_name">com.cligames.gogu</string>
+    <string name="custom_url_scheme">com.cligames.gogu</string>
+</resources>

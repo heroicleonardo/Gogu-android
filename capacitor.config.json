@@ -1,0 +1,13 @@
+{
+  "appId": "com.cligames.gogu",
+  "appName": "Gogu",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#071210"
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Gogu — CLI games",
+  "short_name": "Gogu",
+  "description": "2-4 Player Shapes & Colors Card Game by CLI games with Google Account Sign-In, Custom Image Themes, Match Music, Chat, Rules & Leaderboard.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071210",
+  "theme_color": "#090e16",
+  "icons": [
+    {
+      "src": "assets/gogu-icon.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

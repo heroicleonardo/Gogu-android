@@ -1,0 +1,716 @@
+/* ==========================================================
+   GOGU — 39 DISTINCT SPECIAL CARD EFFECTS & MENU STYLES
+   Includes animated @property rotating conic rings for
+   Circling Flames, Circling Water, Circling Cyclone & Seasons!
+   ========================================================== */
+
+@property --fx-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.gogu-card[class*="fx-"]::before,
+.gogu-card[class*="fx-"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 4;
+}
+
+.gogu-card.fx-none::before,
+.gogu-card.fx-none::after {
+  display: none;
+}
+
+/* Shared Keyframes */
+@keyframes fxOrbitSpin {
+  from { --fx-angle: 0deg; }
+  to { --fx-angle: 360deg; }
+}
+
+@keyframes fxOrbitSpinReverse {
+  from { --fx-angle: 360deg; }
+  to { --fx-angle: 0deg; }
+}
+
+@keyframes fxHoloSweep {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes fxShineGlide {
+  0% { transform: translateX(-145%) skewX(-24deg); opacity: 0; }
+  35% { opacity: 0.88; }
+  65% { opacity: 0.88; }
+  100% { transform: translateX(185%) skewX(-24deg); opacity: 0; }
+}
+
+@keyframes fxPulseGlow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.16); }
+}
+
+@keyframes fxScanScroll {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 24px; }
+}
+
+@keyframes fxWaveDrift {
+  0% { background-position: 0% 100%; }
+  50% { background-position: 100% 100%; }
+  100% { background-position: 0% 100%; }
+}
+
+@keyframes fxEmberRise {
+  0%, 100% { box-shadow: 0 6px 20px rgba(255,69,0,0.85), 0 0 12px rgba(251,146,60,0.65); }
+  50% { box-shadow: 0 10px 30px rgba(251,191,36,0.95), 0 0 20px rgba(239,68,68,0.85); }
+}
+
+@keyframes fxElectricJitter {
+  0%, 100% { box-shadow: 0 0 12px #2b7fff, 0 0 24px rgba(147,197,253,0.8); }
+  20% { box-shadow: -4px -4px 18px #ffffff, 4px 4px 26px #2b7fff; }
+  45% { box-shadow: 4px -4px 22px #ffffff, -4px 4px 24px #38bdf8; }
+  70% { box-shadow: 0 0 8px #2b7fff, 0 0 16px rgba(59,130,246,0.6); }
+}
+
+@keyframes fxSonicPulse {
+  0% { box-shadow: 0 0 0 0 rgba(56,189,248,0.9), 0 0 16px rgba(56,189,248,0.45); }
+  75% { box-shadow: 0 0 0 15px rgba(56,189,248,0), 0 0 24px rgba(56,189,248,0.75); }
+  100% { box-shadow: 0 0 0 0 rgba(56,189,248,0), 0 0 16px rgba(56,189,248,0.45); }
+}
+
+@keyframes fxFlameGlowOrbit {
+  0% { box-shadow: 0 -10px 24px #ff5500, 0 0 14px rgba(253,224,71,0.55); }
+  25% { box-shadow: 10px 0 24px #ff7b00, 0 0 14px rgba(239,68,68,0.65); }
+  50% { box-shadow: 0 10px 24px #ef4444, 0 0 14px rgba(251,146,60,0.65); }
+  75% { box-shadow: -10px 0 24px #f59e0b, 0 0 14px rgba(255,69,0,0.65); }
+  100% { box-shadow: 0 -10px 24px #ff5500, 0 0 14px rgba(253,224,71,0.55); }
+}
+
+@keyframes fxWaterGlowOrbit {
+  0% { box-shadow: 0 -10px 24px #38bdf8, 0 0 14px rgba(43,127,255,0.65); }
+  25% { box-shadow: 10px 0 24px #06b6d4, 0 0 14px rgba(186,230,253,0.7); }
+  50% { box-shadow: 0 10px 24px #2b7fff, 0 0 14px rgba(56,189,248,0.65); }
+  75% { box-shadow: -10px 0 24px #7dd3fc, 0 0 14px rgba(2,132,199,0.7); }
+  100% { box-shadow: 0 -10px 24px #38bdf8, 0 0 14px rgba(43,127,255,0.65); }
+}
+
+@keyframes fxLaserSweep {
+  0%, 100% { transform: translateY(-48%); opacity: 0.9; }
+  50% { transform: translateY(48%); opacity: 1; }
+}
+
+@keyframes fxVoidPulse {
+  0%, 100% { box-shadow: 0 0 0 3px #090714, 0 0 22px #9333ea, 0 0 38px rgba(168,85,247,0.75); }
+  50% { box-shadow: 0 0 0 5px #020617, 0 0 30px #c084fc, 0 0 48px rgba(139,92,246,0.95); }
+}
+
+/* Reusable perimeter ring helper mask for circling effects */
+.gogu-card.fx-flame-orbit::before,
+.gogu-card.fx-water-orbit::before,
+.gogu-card.fx-wind-orbit::before,
+.gogu-card.fx-season-orbit::before,
+.gogu-card.fx-prism-foil::before,
+.gogu-card.fx-chaos-rift::before,
+.gogu-card.fx-black-hole::before,
+.gogu-card.fx-celestial-prism::before {
+  padding: 6px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* ==========================================================
+   17 STARTER EFFECTS (Each Visually Distinct!)
+   ========================================================== */
+
+/* 2. Holographic Foil — Diagonal rainbow foil coating + white shine */
+.gogu-card.fx-holographic {
+  border-color: #e9d5ff !important;
+  box-shadow: 0 0 16px rgba(192,132,252,0.7), 0 0 28px rgba(56,189,248,0.45) !important;
+}
+.gogu-card.fx-holographic::before {
+  background: linear-gradient(125deg, rgba(255,0,128,0.28), rgba(0,212,255,0.28), rgba(124,255,140,0.28), rgba(255,215,0,0.3), rgba(168,85,247,0.32));
+  background-size: 300% 300%;
+  mix-blend-mode: screen;
+  animation: fxHoloSweep 3.2s ease infinite;
+}
+.gogu-card.fx-holographic::after {
+  width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.68), transparent);
+  animation: fxShineGlide 2.8s ease-in-out infinite;
+}
+
+/* 3. Neon Pulse — Split Cyan-top / Magenta-bottom tube glow */
+.gogu-card.fx-neon-pulse {
+  border-color: #22d3ee !important;
+  box-shadow: 0 -7px 18px #22d3ee, 0 7px 18px #ec4899 !important;
+  animation: fxPulseGlow 1.7s ease-in-out infinite;
+}
+.gogu-card.fx-neon-pulse::before {
+  box-shadow: inset 0 6px 14px rgba(34,211,238,0.65), inset 0 -6px 14px rgba(236,72,153,0.65);
+}
+
+/* 4. Ember Hearth — Warm rising bottom firelight (distinct from Circling Flames!) */
+.gogu-card.fx-ember-blaze {
+  border-color: #fb923c !important;
+  animation: fxEmberRise 1.6s ease-in-out infinite;
+}
+.gogu-card.fx-ember-blaze::before {
+  background: linear-gradient(0deg, rgba(255,81,0,0.48) 0%, rgba(251,146,60,0.18) 38%, transparent 65%);
+}
+
+/* 5. Frost Crystal — Sharp icy angular crystal facets */
+.gogu-card.fx-frost-crystal {
+  border-color: #bae6fd !important;
+  box-shadow: 0 0 14px #7dd3fc, inset 0 0 18px rgba(224,242,254,0.6) !important;
+}
+.gogu-card.fx-frost-crystal::before {
+  background: conic-gradient(from 45deg at 0% 0%, rgba(224,242,254,0.42) 0 40deg, transparent 40deg),
+              conic-gradient(from 225deg at 100% 100%, rgba(186,230,253,0.42) 0 40deg, transparent 40deg);
+}
+
+/* 6. Volt Surge — High-frequency jagged electric corner flashes */
+.gogu-card.fx-electric-spark {
+  border-color: #93c5fd !important;
+  animation: fxElectricJitter 0.9s steps(3) infinite;
+}
+.gogu-card.fx-electric-spark::before {
+  background: linear-gradient(115deg, transparent 45%, rgba(255,255,255,0.6) 49%, rgba(43,127,255,0.5) 51%, transparent 55%);
+}
+
+/* 7. Venom Mist — Glowing radioactive toxic corner haze */
+.gogu-card.fx-emerald-venom {
+  border-color: #84cc16 !important;
+  box-shadow: 0 0 16px #22c55e, 0 0 28px rgba(163,230,53,0.8) !important;
+}
+.gogu-card.fx-emerald-venom::before {
+  background: radial-gradient(circle at 12% 88%, rgba(163,230,53,0.48), transparent 45%),
+              radial-gradient(circle at 88% 12%, rgba(34,197,94,0.42), transparent 45%);
+}
+
+/* 8. Vaporwave Horizon — Retro synthwave horizontal sunset bands */
+.gogu-card.fx-sunset-vapor {
+  border-color: #f472b6 !important;
+  box-shadow: 0 0 16px #ec4899, 0 0 26px rgba(249,115,22,0.65) !important;
+}
+.gogu-card.fx-sunset-vapor::before {
+  background: linear-gradient(180deg, rgba(139,92,246,0.24) 0%, rgba(236,72,153,0.28) 45%, rgba(251,146,60,0.34) 75%, rgba(250,204,21,0.3) 100%);
+}
+
+/* 9. Retro CRT — Scrolling horizontal vintage monitor scanlines */
+.gogu-card.fx-arcade-crt {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 12px #0ea5e9, inset 0 0 16px rgba(0,0,0,0.65) !important;
+}
+.gogu-card.fx-arcade-crt::before {
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0px, rgba(255,255,255,0.16) 2px, transparent 2px, transparent 6px);
+  animation: fxScanScroll 1.1s linear infinite;
+}
+
+/* 10. Bubblegum Gloss — Glossy diagonal candy highlight */
+.gogu-card.fx-bubblegum-pop {
+  border-color: #f9a8d4 !important;
+  box-shadow: 0 0 16px #f472b6, 0 0 24px rgba(125,211,252,0.75) !important;
+}
+.gogu-card.fx-bubblegum-pop::before {
+  background: linear-gradient(155deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.12) 34%, transparent 36%);
+}
+
+/* 11. Tidal Undertow — Rolling lower ocean swell (distinct from Circling Water!) */
+.gogu-card.fx-ocean-wave {
+  border-color: #0ea5e9 !important;
+  box-shadow: 0 8px 22px rgba(2,132,199,0.85), 0 0 14px rgba(56,189,248,0.55) !important;
+}
+.gogu-card.fx-ocean-wave::before {
+  background: linear-gradient(90deg, rgba(56,189,248,0.35), rgba(2,132,199,0.12), rgba(186,230,253,0.4), rgba(2,132,199,0.15));
+  background-size: 240% 42%;
+  background-repeat: no-repeat;
+  background-position: 0% 100%;
+  animation: fxWaveDrift 3.2s ease-in-out infinite;
+}
+
+/* 12. Sakura Blossom — Floating pink petal dots & rose border */
+.gogu-card.fx-sakura-bloom {
+  border-color: #fbcfe8 !important;
+  box-shadow: 0 0 16px #f472b6, 0 0 26px rgba(251,207,232,0.75) !important;
+}
+.gogu-card.fx-sakura-bloom::before {
+  background-image: radial-gradient(ellipse 6px 4px at 20% 22%, rgba(251,207,232,0.8), transparent 70%),
+                    radial-gradient(ellipse 5px 3px at 80% 30%, rgba(249,168,212,0.85), transparent 70%),
+                    radial-gradient(ellipse 6px 4px at 72% 78%, rgba(251,207,232,0.8), transparent 70%),
+                    radial-gradient(ellipse 5px 3px at 26% 74%, rgba(244,114,182,0.75), transparent 70%);
+}
+
+/* 13. Solar Corona — Top-down golden sunbeam glow */
+.gogu-card.fx-solar-flare {
+  border-color: #fde047 !important;
+  box-shadow: 0 -8px 24px #f59e0b, 0 0 18px rgba(253,224,71,0.7) !important;
+}
+.gogu-card.fx-solar-flare::before {
+  background: conic-gradient(from 165deg at 50% -10%, rgba(254,240,138,0.48) 0 10deg, transparent 10deg 22deg, rgba(251,191,36,0.42) 22deg 34deg, transparent 34deg 48deg, rgba(254,240,138,0.48) 48deg 60deg, transparent 60deg);
+}
+
+/* 14. Cyber Matrix — Crisp neon digital square wireframe grid */
+.gogu-card.fx-cyber-grid {
+  border-color: #a3e635 !important;
+  box-shadow: 0 0 15px #65a30d, 0 0 24px rgba(34,211,238,0.55) !important;
+}
+.gogu-card.fx-cyber-grid::before {
+  background: linear-gradient(90deg, rgba(163,230,53,0.2) 1px, transparent 1px),
+              linear-gradient(0deg, rgba(163,230,53,0.2) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+/* 15. Royal Amethyst — Deep purple velvet vignette + gold trim */
+.gogu-card.fx-royal-velvet {
+  border-color: #facc15 !important;
+  box-shadow: 0 0 16px #9333ea, inset 0 0 24px rgba(59,7,100,0.75) !important;
+}
+.gogu-card.fx-royal-velvet::before {
+  box-shadow: inset 0 0 0 3px rgba(250,204,21,0.65), inset 0 0 26px rgba(88,28,135,0.7);
+}
+
+/* 16. Midnight Fog — Smoky twilight indigo shadow aura */
+.gogu-card.fx-midnight-mist {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 22px #312e81, 0 0 34px rgba(15,23,42,0.95) !important;
+}
+.gogu-card.fx-midnight-mist::before {
+  background: radial-gradient(ellipse at 50% 95%, rgba(30,27,75,0.75) 0%, transparent 72%);
+}
+
+/* 17. Liquid Chrome — Mirror-polished fast silver metallic glint */
+.gogu-card.fx-silver-chrome {
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 0 14px #cbd5e1, 0 0 24px rgba(248,250,252,0.65) !important;
+}
+.gogu-card.fx-silver-chrome::after {
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.92), transparent);
+  animation: fxShineGlide 2.1s ease-in-out infinite;
+}
+
+/* ==========================================================
+   22 ACHIEVEMENT-UNLOCKABLE EFFECTS (Incl. Circling Elements!)
+   ========================================================== */
+
+/* 18. CIRCLING FLAMES — Real flames rotating 360° around the card border! */
+.gogu-card.fx-flame-orbit {
+  border-color: rgba(251,146,60,0.45) !important;
+  animation: fxFlameGlowOrbit 2.1s linear infinite;
+}
+.gogu-card.fx-flame-orbit::before {
+  background: conic-gradient(
+    from var(--fx-angle),
+    transparent 0deg,
+    #991b1b 35deg,
+    #ef4444 75deg,
+    #f97316 115deg,
+    #fde047 148deg,
+    #ffffff 160deg,
+    #f97316 175deg,
+    transparent 215deg,
+    #dc2626 265deg,
+    #fb923c 305deg,
+    #fef08a 330deg,
+    transparent 360deg
+  );
+  animation: fxOrbitSpin 2.1s linear infinite;
+}
+.gogu-card.fx-flame-orbit::after {
+  background: radial-gradient(circle at 50% 92%, rgba(251,146,60,0.28), transparent 58%);
+}
+
+/* 19. Midas Gold — Brushed 24k gold sheen */
+.gogu-card.fx-golden-aura {
+  border-color: #facc15 !important;
+  box-shadow: 0 0 16px #eab308, 0 0 30px rgba(253,224,71,0.8) !important;
+}
+.gogu-card.fx-golden-aura::before {
+  background: linear-gradient(135deg, rgba(254,240,138,0.34), transparent 50%, rgba(202,138,4,0.34));
+}
+.gogu-card.fx-golden-aura::after {
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(254,249,195,0.88), transparent);
+  animation: fxShineGlide 2.5s ease-in-out infinite;
+}
+
+/* 20. Champion Halo — Double crisp white + gold victory ring */
+.gogu-card.fx-champion-crown {
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 3px #fbbf24, 0 0 24px #fde047, 0 0 38px rgba(255,255,255,0.75) !important;
+  animation: fxPulseGlow 1.8s ease-in-out infinite;
+}
+
+/* 21. CIRCLING WATER — Swirling aqua/cobalt waves circling 360° around the card! */
+.gogu-card.fx-water-orbit {
+  border-color: rgba(125,211,252,0.45) !important;
+  animation: fxWaterGlowOrbit 2.5s linear infinite;
+}
+.gogu-card.fx-water-orbit::before {
+  background: conic-gradient(
+    from var(--fx-angle),
+    transparent 0deg,
+    #0369a1 40deg,
+    #2b7fff 85deg,
+    #38bdf8 125deg,
+    #e0f2fe 152deg,
+    #ffffff 162deg,
+    #06b6d4 185deg,
+    transparent 230deg,
+    #0284c7 280deg,
+    #7dd3fc 325deg,
+    transparent 360deg
+  );
+  animation: fxOrbitSpin 2.5s linear infinite;
+}
+.gogu-card.fx-water-orbit::after {
+  background: radial-gradient(circle at 50% 50%, transparent 58%, rgba(56,189,248,0.22) 100%);
+}
+
+/* 22. GOGU! Overdrive — Bold angled crimson/gold racing stripes */
+.gogu-card.fx-gogu-hyper {
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 18px #ef4444, 0 0 32px rgba(245,158,11,0.85) !important;
+}
+.gogu-card.fx-gogu-hyper::before {
+  background: repeating-linear-gradient(-45deg, rgba(239,68,68,0.22) 0 10px, rgba(251,191,36,0.24) 10px 20px);
+  animation: fxPulseGlow 0.95s ease-in-out infinite;
+}
+
+/* 23. Sonic Radar — Expanding circular sonar ring waves */
+.gogu-card.fx-sonic-ripple {
+  border-color: #38bdf8 !important;
+  animation: fxSonicPulse 1.5s ease-out infinite;
+}
+
+/* 24. Target Lock — Sweeping red laser scanner bar */
+.gogu-card.fx-laser-lock {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 14px #dc2626, 0 0 24px rgba(239,68,68,0.75) !important;
+}
+.gogu-card.fx-laser-lock::before {
+  background: linear-gradient(180deg, transparent 46%, rgba(248,113,113,0.95) 50%, transparent 54%);
+  animation: fxLaserSweep 1.8s ease-in-out infinite;
+}
+
+/* 25. Crimson Nova — Radial ruby flare bursting from corners */
+.gogu-card.fx-crimson-fury {
+  border-color: #fb7185 !important;
+  box-shadow: 0 0 22px #e11d48, 0 0 38px rgba(244,63,94,0.88) !important;
+}
+.gogu-card.fx-crimson-fury::before {
+  background: radial-gradient(circle at 0% 0%, rgba(251,113,133,0.6), transparent 45%),
+              radial-gradient(circle at 100% 100%, rgba(225,29,72,0.6), transparent 45%);
+}
+
+/* 26. FOUR-SEASON ORBIT — Spring pink, Summer gold, Autumn copper & Winter ice circling 360°! */
+.gogu-card.fx-season-orbit {
+  border-color: rgba(255,255,255,0.4) !important;
+  box-shadow: 0 0 18px rgba(244,114,182,0.55), 0 0 28px rgba(56,189,248,0.55) !important;
+}
+.gogu-card.fx-season-orbit::before {
+  background: conic-gradient(
+    from var(--fx-angle),
+    #f472b6 0deg 90deg,    /* Spring Blossom */
+    #facc15 90deg 180deg,  /* Summer Solstice */
+    #ea580c 180deg 270deg, /* Autumn Harvest */
+    #7dd3fc 270deg 360deg  /* Winter Frost */
+  );
+  animation: fxOrbitSpin 3.4s linear infinite;
+}
+
+/* 27. Spinning Prism Ring — Full 360° rotating rainbow border ring */
+.gogu-card.fx-prism-foil {
+  border-color: rgba(255,255,255,0.35) !important;
+  box-shadow: 0 0 20px rgba(168,85,247,0.65), 0 0 32px rgba(43,127,255,0.55) !important;
+}
+.gogu-card.fx-prism-foil::before {
+  background: conic-gradient(from var(--fx-angle), #ff2e63, #2b7fff, #22c55e, #f59e0b, #a855f7, #ff2e63);
+  animation: fxOrbitSpin 2.2s linear infinite;
+}
+
+/* 28. Stained Glass — Jewel-toned cathedral mosaic facets */
+.gogu-card.fx-stained-glass {
+  border-color: #fde68a !important;
+  box-shadow: 0 0 16px #a855f7, 0 0 28px rgba(251,191,36,0.65) !important;
+}
+.gogu-card.fx-stained-glass::before {
+  background: repeating-linear-gradient(60deg, rgba(229,72,77,0.22) 0 14px, rgba(43,127,255,0.22) 14px 28px, rgba(34,197,94,0.22) 28px 42px, rgba(245,158,11,0.22) 42px 56px);
+  mix-blend-mode: overlay;
+}
+
+/* 29. Party Confetti — Festive multicolor celebratory dots */
+.gogu-card.fx-party-confetti {
+  border-color: #fde047 !important;
+  box-shadow: 0 0 16px #ec4899, 0 0 28px rgba(34,197,94,0.6) !important;
+}
+.gogu-card.fx-party-confetti::before {
+  background-image: radial-gradient(circle, #fde047 2.5px, transparent 2.5px),
+                    radial-gradient(circle, #f472b6 2.5px, transparent 2.5px),
+                    radial-gradient(circle, #38bdf8 2.5px, transparent 2.5px),
+                    radial-gradient(circle, #4ade80 2.5px, transparent 2.5px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 8px, 6px 18px, 20px 22px;
+}
+
+/* 30. Hyperlink Signal — Concentric teal wireless arcs */
+.gogu-card.fx-wifi-wave {
+  border-color: #2dd4bf !important;
+  box-shadow: 0 0 16px #14b8a6, 0 0 28px rgba(43,127,255,0.7) !important;
+}
+.gogu-card.fx-wifi-wave::before {
+  background: repeating-radial-gradient(circle at 50% 100%, transparent 0 14px, rgba(45,212,191,0.28) 14px 17px);
+}
+
+/* 31. CIRCLING CYCLONE — Fast silver-sky tempest wind streams circling 360°! */
+.gogu-card.fx-wind-orbit {
+  border-color: rgba(224,242,254,0.4) !important;
+  box-shadow: 0 0 18px rgba(186,230,253,0.7), 0 0 28px rgba(148,163,184,0.5) !important;
+}
+.gogu-card.fx-wind-orbit::before {
+  background: conic-gradient(
+    from var(--fx-angle),
+    transparent 0deg 45deg,
+    rgba(224,242,254,0.95) 80deg,
+    #38bdf8 105deg,
+    transparent 135deg 220deg,
+    rgba(255,255,255,0.95) 265deg,
+    #94a3b8 295deg,
+    transparent 335deg 360deg
+  );
+  animation: fxOrbitSpinReverse 1.35s linear infinite;
+}
+
+/* 32. Aurora Curtains — Vertical shimmering emerald/cyan/violet northern lights */
+.gogu-card.fx-aurora-borealis {
+  border-color: #5eead4 !important;
+  box-shadow: 0 0 20px #10b981, 0 0 34px rgba(139,92,246,0.8) !important;
+}
+.gogu-card.fx-aurora-borealis::before {
+  background: linear-gradient(90deg, rgba(16,185,129,0.42), rgba(56,189,248,0.26), rgba(168,85,247,0.42), rgba(52,211,153,0.36));
+  background-size: 300% 100%;
+  mix-blend-mode: screen;
+  animation: fxHoloSweep 3.8s ease infinite;
+}
+
+/* 33. Starlight Nebula — Deep-space twinkling star cluster */
+.gogu-card.fx-starlight-nebula {
+  border-color: #e879f9 !important;
+  box-shadow: 0 0 20px #c026d3, 0 0 34px rgba(59,130,246,0.8) !important;
+}
+.gogu-card.fx-starlight-nebula::before {
+  background: radial-gradient(circle at 22% 22%, #ffffff 2px, transparent 3px),
+              radial-gradient(circle at 78% 28%, #fde047 2px, transparent 3px),
+              radial-gradient(circle at 65% 78%, #e879f9 2.5px, transparent 3.5px),
+              radial-gradient(circle at 28% 72%, #7dd3fc 2px, transparent 3px),
+              radial-gradient(circle at 50% 16%, #ffffff 1.5px, transparent 2.5px);
+}
+
+/* 34. Phoenix Wings — Symmetrical twin side fire flares */
+.gogu-card.fx-phoenix-flame {
+  border-color: #fde047 !important;
+  box-shadow: -12px 0 26px #ef4444, 12px 0 26px #ef4444, 0 0 22px #fbbf24 !important;
+}
+.gogu-card.fx-phoenix-flame::before {
+  background: linear-gradient(90deg, rgba(239,68,68,0.48) 0%, transparent 28%, transparent 72%, rgba(239,68,68,0.48) 100%);
+}
+
+/* 35. Chaos Rift — Spinning ultraviolet & crimson energy rift ring */
+.gogu-card.fx-chaos-rift {
+  border-color: rgba(244,63,94,0.45) !important;
+  box-shadow: 0 0 22px #9333ea, 0 0 38px rgba(225,29,72,0.85) !important;
+}
+.gogu-card.fx-chaos-rift::before {
+  background: conic-gradient(from var(--fx-angle), #090714, #a855f7, #f43f5e, #090714, #e11d48, #c084fc, #090714);
+  animation: fxOrbitSpinReverse 1.9s linear infinite;
+}
+
+/* 36. Beat Equalizer — Vertical neon audio columns */
+.gogu-card.fx-synth-equalizer {
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 18px #ec4899, 0 0 28px rgba(34,211,238,0.7) !important;
+}
+.gogu-card.fx-synth-equalizer::before {
+  background: repeating-linear-gradient(90deg, rgba(34,211,238,0.3) 0 5px, transparent 5px 11px);
+  mask-image: linear-gradient(0deg, #000 0%, #000 35%, transparent 70%);
+  -webkit-mask-image: linear-gradient(0deg, #000 0%, #000 35%, transparent 70%);
+  animation: fxPulseGlow 0.8s ease-in-out infinite;
+}
+
+/* 37. Diamond Cut — Crisp white faceted diamond specular flash */
+.gogu-card.fx-diamond-glint {
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 2px #e0f2fe, 0 0 24px #ffffff, 0 0 42px rgba(125,211,252,0.95) !important;
+}
+.gogu-card.fx-diamond-glint::after {
+  width: 62%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.98), transparent);
+  animation: fxShineGlide 1.65s ease-in-out infinite;
+}
+
+/* 38. Void Singularity — Spinning violet accretion disk around obsidian void */
+.gogu-card.fx-black-hole {
+  border-color: #090714 !important;
+  animation: fxVoidPulse 2s ease-in-out infinite;
+}
+.gogu-card.fx-black-hole::before {
+  background: conic-gradient(from var(--fx-angle), #020617 0deg 60deg, #7e22ce 110deg, #e879f9 145deg, #020617 195deg 255deg, #9333ea 315deg, #020617 360deg);
+  animation: fxOrbitSpin 2.3s linear infinite;
+}
+.gogu-card.fx-black-hole::after {
+  background: radial-gradient(circle, transparent 48%, rgba(2,6,23,0.68) 100%);
+}
+
+/* 39. Celestial Mythic — Turbo 360° rainbow orbit + dazzling specular flare */
+.gogu-card.fx-celestial-prism {
+  border-color: rgba(255,255,255,0.5) !important;
+  box-shadow: 0 0 26px rgba(236,72,153,0.75), 0 0 44px rgba(43,127,255,0.75), 0 0 54px rgba(253,224,71,0.55) !important;
+}
+.gogu-card.fx-celestial-prism::before {
+  background: conic-gradient(from var(--fx-angle), #ff2e63, #f59e0b, #fde047, #22c55e, #2b7fff, #a855f7, #ffffff, #ff2e63);
+  animation: fxOrbitSpin 1.35s linear infinite;
+}
+.gogu-card.fx-celestial-prism::after {
+  width: 65%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.92), transparent);
+  animation: fxShineGlide 1.7s ease-in-out infinite;
+}
+
+/* ==========================================================
+   CARD EFFECTS MENU UI
+   ========================================================== */
+.effects-layout {
+  padding: 18px 22px;
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 20px;
+  max-width: 1420px;
+  width: 100%;
+  margin: 0 auto;
+  align-items: start;
+}
+
+.effects-stage-card {
+  position: sticky;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.effects-stage-preview {
+  width: 100%;
+  min-height: 230px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 45%, #16243d 0%, #070d17 80%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.effects-stage-preview .gogu-card {
+  transform: scale(1.18);
+}
+
+.effects-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.effects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+}
+
+.effect-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.effect-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.effect-tile.equipped {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.25);
+}
+
+.effect-tile.locked {
+  opacity: 0.78;
+}
+
+.effect-mini-stage {
+  height: 98px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.effect-mini-stage .gogu-card {
+  transform: scale(0.54);
+  transform-origin: center center;
+}
+
+.rarity-badge {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.rarity-Starter { background: rgba(148,163,184,0.22); color: #cbd5e1; }
+.rarity-Rare { background: rgba(43,127,255,0.25); color: #93c5fd; }
+.rarity-Epic { background: rgba(168,85,247,0.28); color: #e9d5ff; }
+.rarity-Legendary { background: rgba(245,158,11,0.28); color: #fde68a; }
+.rarity-Mythic { background: linear-gradient(90deg, rgba(236,72,153,0.45), rgba(43,127,255,0.45), rgba(250,204,21,0.45)); color: #ffffff; }
+
+.effect-lock-note {
+  font-size: 10.5px;
+  color: #fca5a5;
+  line-height: 1.3;
+}
+
+.effect-equipped-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #86efac;
+}
+
+@media (max-width: 960px) {
+  .effects-layout {
+    grid-template-columns: 1fr;
+  }
+  .effects-stage-card {
+    position: static;
+  }
+}
