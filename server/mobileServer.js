@@ -58,7 +58,30 @@ function startMobileServer(port = 4785, options = {}) {
         res.end(JSON.stringify({ ok: true, lobbies: lobby.listPublicLobbies() }));
         return;
       }
-      const relPath = cleanUrl === '/' ? '/index.html' : cleanUrl;
+      if (cleanUrl === '/api/legal') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({
+          ok: true,
+          supportEmail: 'CLIsoftworks@gmail.com',
+          termsPath: '/terms.html',
+          privacyPath: '/privacy.html',
+          deleteDataPath: '/delete-data.html',
+          deleteAccountPath: '/delete-account.html',
+          termsUrl: 'https://playgogu.web.app/terms.html',
+          privacyUrl: 'https://playgogu.web.app/privacy.html',
+          deleteDataUrl: 'https://playgogu.web.app/delete-data.html',
+          deleteAccountUrl: 'https://playgogu.web.app/delete-account.html',
+        }));
+        return;
+      }
+      const legalAliases = {
+        '/terms': '/terms.html',
+        '/tos': '/terms.html',
+        '/privacy': '/privacy.html',
+        '/delete-data': '/delete-data.html',
+        '/delete-account': '/delete-account.html',
+      };
+      const relPath = cleanUrl === '/' ? '/index.html' : (legalAliases[cleanUrl] || cleanUrl);
       const fullPath = path.normalize(path.join(WWW_DIR, relPath));
       if (!fullPath.startsWith(WWW_DIR)) {
         res.writeHead(403);
