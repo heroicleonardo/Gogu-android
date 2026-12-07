@@ -8,6 +8,7 @@
   const Media = window.GoguProfileMedia;
   const Storage = window.GoguAndroidStorage;
   const GoogleAcct = window.GoguGoogleAccount;
+  const Notifs = window.GoguNotifications;
   const Fx = window.GoguCardEffects;
 
   let studioController = null;
@@ -155,7 +156,7 @@
     else if (viewId === 'multiplayer') { refreshHostNetworkInfo(false); startWatchingPublicLobbies(); refreshPublicLobbies(false); renderRejoinableLobbiesUi(); refreshRejoinableLobbiesStatus(); }
     else if (viewId === 'rules') renderRulesUi();
     else if (viewId === 'leaderboard') refreshLeaderboardAndHistory();
-    else if (viewId === 'google') renderGoogleView();
+    else if (viewId === 'google') { if (Notifs) Notifs.clearBadges(); renderGoogleView(); }
     else if (viewId === 'effects' && effectsMenuController) effectsMenuController.render();
   }
 
@@ -547,6 +548,20 @@
       }
     }
     renderStartMenuUi();
+    renderNotificationPermissionUi();
+  }
+
+  function renderNotificationPermissionUi() {
+    const statusEl = document.getElementById('notif-permission-status');
+    const enableBtn = document.getElementById('btn-enable-badge-notifs');
+    if (!statusEl || !enableBtn || !Notifs) return;
+    const granted = Notifs.checkPermissionGranted();
+    statusEl.textContent = granted
+      ? 'Official Android badge notifications & app icon dots are ENABLED.'
+      : 'Enable official Android notifications & app icon badge dots for unlocked badges.';
+    enableBtn.textContent = granted ? 'Notifications ON ✓' : 'Enable Notifications';
+    enableBtn.classList.toggle('btn-accent', !granted);
+    enableBtn.classList.toggle('btn-secondary', granted);
   }
 
   async function applySignedInGoogleProfile(status) {
@@ -569,7 +584,11 @@
       Sfx.goguCall();
       const unlockedEffects = Fx ? Fx.CARD_EFFECTS.filter((f) => f.unlockAchievement === id).map((f) => f.name) : [];
       const fxNote = unlockedEffects.length ? ` Unlocked Effect: ${unlockedEffects.join(' & ')}!` : '';
-      showToast(`Google Badge Unlocked: ${res.achievement.title}!${fxNote}`);
+      if (Notifs) {
+        Notifs.notifyBadgeUnlocked(res.achievement.title, `${res.achievement.desc}${fxNote}`);
+      } else {
+        showToast(`Google Badge Unlocked: ${res.achievement.title}!${fxNote}`);
+      }
       state.googleStatus = GoogleAcct.getStatus();
       renderGoogleView();
       if (effectsMenuController) effectsMenuController.render();
@@ -1636,6 +1655,9 @@
     el.style.setProperty('--turn-accent', accent);
     el.style.setProperty('--turn-accent-glow', `${accent}88`);
     if (sub) sub.textContent = `Match ${C.COLOR_META[view.activeColor].label} or ${topSym ? topSym.label : view.discardTop.symbol} — or Draw!`;
+    if (state.mode === 'multiplayer' && typeof document !== 'undefined' && document.hidden && Notifs) {
+      Notifs.notifyMatchAlert('Your Turn in Gogu!', `Match ${C.COLOR_META[view.activeColor].label} or ${topSym ? topSym.label : view.discardTop.symbol} — or Draw a card!`);
+    }
     if (state.turnSweepTimer) clearTimeout(state.turnSweepTimer);
     el.classList.remove('hidden', 'sweeping');
     void el.offsetWidth;
@@ -2633,6 +2655,37 @@
     });
   }
 
+  function finishStartupGoogleGate() {
+    const gModal = document.getElementById('google-startup-modal');
+    if (gModal) gModal.classList.add('hidden');
+    if (Notifs) Notifs.requestPermissionIfNeeded(false);
+    if (!state.prefs.sharedContentAsked) {
+      const scModal = document.getElementById('shared-content-modal');
+      if (scModal) scModal.classList.remove('hidden');
+    }
+  }
+
+  function showStartupGooglePromptIfNeeded() {
+    if (state.googleStatus && state.googleStatus.signedIn) {
+      finishStartupGoogleGate();
+      return;
+    }
+    const gModal = document.getElementById('google-startup-modal');
+    if (gModal) {
+      gModal.classList.remove('hidden');
+      // Automatically invoke official Google One Tap / Credential Manager sheet if configured
+      GoogleAcct.tryAutoPromptGoogleSignIn().then(async (res) => {
+        if (res && res.ok && res.status) {
+          await applySignedInGoogleProfile(res.status);
+          showToast(`Signed in with Google as ${res.status.name}!`);
+          finishStartupGoogleGate();
+        }
+      }).catch(() => {});
+    } else {
+      finishStartupGoogleGate();
+    }
+  }
+
   function setupSplashScreen() {
     const splash = document.getElementById('splash-screen');
     if (!splash) return;
@@ -2643,7 +2696,7 @@
       splash.classList.add('fade-out');
       setTimeout(() => {
         splash.classList.add('hidden');
-        if (!state.prefs.sharedContentAsked) document.getElementById('shared-content-modal').classList.remove('hidden');
+        showStartupGooglePromptIfNeeded();
       }, 480);
     };
     splash.addEventListener('click', dismiss);
@@ -2693,13 +2746,37 @@
     document.getElementById('btn-back-to-menu').addEventListener('click', () => switchView('menu'));
     document.getElementById('btn-winner-menu').addEventListener('click', () => { document.getElementById('winner-modal').classList.add('hidden'); switchView('menu'); });
 
-    // Google Account Controls
-    document.getElementById('btn-google-oauth').addEventListener('click', async () => {
+    // Google Account Controls & Official Startup Prompt
+    const triggerOfficialGoogleSignIn = async (fromStartupModal) => {
       const res = await GoogleAcct.signInWithGoogleOAuth();
-      if (!res.ok) return showToast(res.error);
+      if (!res.ok) {
+        if (!res.cancelled) showToast(res.error);
+        return;
+      }
       await applySignedInGoogleProfile(res.status);
       showToast(`Signed in with Google as ${res.status.name}!`);
+      if (fromStartupModal) finishStartupGoogleGate();
+    };
+    document.getElementById('btn-google-oauth').addEventListener('click', () => triggerOfficialGoogleSignIn(false));
+    document.getElementById('btn-startup-google-signin')?.addEventListener('click', () => triggerOfficialGoogleSignIn(true));
+    document.getElementById('btn-startup-continue-guest')?.addEventListener('click', () => finishStartupGoogleGate());
+    if (Notifs) {
+      Notifs.onPermissionChange = (granted) => {
+        renderNotificationPermissionUi();
+        if (granted) showToast('Official Android badge notifications enabled!');
+      };
+    }
+    document.getElementById('btn-enable-badge-notifs')?.addEventListener('click', () => {
+      if (Notifs) Notifs.requestPermissionIfNeeded(true);
     });
+    document.getElementById('btn-test-badge-notif')?.addEventListener('click', () => {
+      if (!Notifs) return;
+      if (!Notifs.checkPermissionGranted()) {
+        Notifs.requestPermissionIfNeeded(true);
+      }
+      Notifs.notifyBadgeUnlocked('Gogu Badge Alerts Active', 'Official Android badge notifications & app icon dots are ready!');
+    });
+    document.getElementById('badge-unlock-banner')?.addEventListener('click', () => switchView('google'));
     document.getElementById('btn-google-local-signin').addEventListener('click', async () => {
       const email = document.getElementById('input-google-email').value;
       const name = document.getElementById('input-google-name').value;

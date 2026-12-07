@@ -48,7 +48,7 @@
         <button class="nav-tab" data-view="themes">Themes</button>
         <button class="nav-tab" data-view="effects">Effects</button>
         <button class="nav-tab" data-view="profile">Music</button>
-        <button class="nav-tab" data-view="google">Google</button>
+        <button class="nav-tab" data-view="google">Google <span id="google-nav-badge" class="nav-badge-dot hidden">0</span></button>
       </nav>
 
       <div class="topbar-actions">
@@ -870,7 +870,15 @@
           <div id="google-signin-section">
             <h3>Sign In with Google</h3>
             <div class="btn-row" style="margin-bottom: 12px;">
-              <button id="btn-google-oauth" class="btn btn-google">Sign in with Google (OAuth)</button>
+              <button id="btn-google-oauth" class="btn btn-google-official" type="button">
+                <svg class="google-g-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/>
+                  <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.11z"/>
+                  <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+                </svg>
+                <span>Sign in with Google</span>
+              </button>
               <button id="btn-google-signout" class="btn btn-danger hidden">Sign Out</button>
             </div>
 
@@ -907,7 +915,17 @@
 
         <section class="glass-card">
           <h2>Google Account Badges</h2>
-          <p class="muted small">Unlocked achievements are linked to your Google Account profile.</p>
+          <p class="muted small">Unlocked achievements are linked to your Google Account profile and trigger official Android badge notifications.</p>
+          <div class="notif-status-card">
+            <div>
+              <strong style="font-size:13px;">Android Badge Notifications</strong>
+              <div id="notif-permission-status" class="muted small" style="margin:2px 0 0;">Enable official notifications &amp; app icon badge dots for unlocked badges.</div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-enable-badge-notifs" type="button" class="btn btn-xs btn-accent">Enable Notifications</button>
+              <button id="btn-test-badge-notif" type="button" class="btn btn-xs btn-secondary">Test Badge</button>
+            </div>
+          </div>
           <div id="achievements-list" class="achievements-list"></div>
         </section>
       </div>
@@ -934,6 +952,37 @@
       <button type="submit" class="btn btn-sm btn-accent">Send</button>
     </form>
   </aside>
+
+  <!-- Official Google Sign-In Startup Prompt Modal (shown on app open before playing) -->
+  <div id="google-startup-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="google-startup-title">
+    <div class="modal-card google-startup-card">
+      <div class="google-startup-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="38" height="38">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.11z"/>
+          <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+        </svg>
+      </div>
+      <h2 id="google-startup-title" style="margin:6px 0 4px;">Sign in to Gogu with Google</h2>
+      <p class="muted" style="margin:0 0 14px;">
+        Sign in with your Google Account to save your gamer profile, earn official <strong>Android Badge Notifications</strong>, unlock card effects, and sync stats across devices.
+      </p>
+      <div class="google-startup-actions">
+        <button id="btn-startup-google-signin" type="button" class="btn btn-google-official btn-google-official-lg">
+          <svg class="google-g-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.11z"/>
+            <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+          </svg>
+          <span>Sign in with Google</span>
+        </button>
+        <button id="btn-startup-continue-guest" type="button" class="btn btn-secondary">Continue as Guest</button>
+      </div>
+      <p class="muted small" style="margin:12px 0 0;">You can sign in or switch Google accounts anytime in the <strong>Google</strong> tab.</p>
+    </div>
+  </div>
 
   <!-- First-Launch Shared Content Modal -->
   <div id="shared-content-modal" class="modal hidden" role="dialog" aria-modal="true">
@@ -1043,6 +1092,16 @@
       <div id="turn-sweep-sub" class="turn-sweep-sub">Match Color or Shape — or Draw a Card</div>
     </div>
   </div>
+  <!-- Official Android-Style Floating Badge Unlocked Notification Banner -->
+  <div id="badge-unlock-banner" class="badge-unlock-banner hidden" role="status" aria-live="polite" title="Tap to view Google Badges">
+    <div class="badge-banner-icon" aria-hidden="true">★</div>
+    <div class="badge-banner-body">
+      <div id="badge-banner-kicker" class="badge-banner-kicker">GOOGLE BADGE UNLOCKED</div>
+      <strong id="badge-banner-title" class="badge-banner-title">First Victory</strong>
+      <div id="badge-banner-sub" class="badge-banner-sub">Synced to your Google Account</div>
+    </div>
+  </div>
+
   <div id="toast-stack" class="toast-stack"></div>
 
   <script src="engine/constants.js"></script>
