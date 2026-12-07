@@ -13,10 +13,19 @@
     'user-modify-playback-state',
   ].join(' ');
 
+  const ANDROID_NATIVE_REDIRECT = 'com.cligames.gogu://spotify-callback';
+
+  function isNativeAndroidApp() {
+    if (typeof window === 'undefined') return false;
+    if (window.GoguNativeAuth && typeof window.GoguNativeAuth.openExternalAuthUrl === 'function') return true;
+    return Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  }
+
   function getDefaultRedirectUri() {
+    if (isNativeAndroidApp()) return ANDROID_NATIVE_REDIRECT;
     if (typeof window === 'undefined' || !window.location) return 'https://playgogu.web.app/';
-    const { origin, pathname, protocol } = window.location;
-    if (/^https?:$/i.test(protocol)) {
+    const { origin, pathname, protocol, hostname } = window.location;
+    if (/^https?:$/i.test(protocol) && hostname !== 'localhost') {
       return `${origin}${pathname || '/'}`;
     }
     return 'https://playgogu.web.app/';
@@ -134,6 +143,12 @@
 
       this.bindDom();
       await this.handleOAuthCallbackIfPresent();
+      await this.checkPendingNativeCallback();
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) this.checkPendingNativeCallback();
+        });
+      }
       this.render();
 
       if (this.isSignedIn()) {
@@ -174,9 +189,36 @@
       }
     }
 
+    async checkPendingNativeCallback() {
+      try {
+        if (window.GoguNativeAuth && typeof window.GoguNativeAuth.consumePendingSpotifyCallback === 'function') {
+          const pending = window.GoguNativeAuth.consumePendingSpotifyCallback();
+          if (pending) {
+            await this.handleNativeRedirectUrl(pending);
+          }
+        }
+      } catch (_) {}
+    }
+
+    async handleNativeRedirectUrl(callbackUrl) {
+      if (!callbackUrl) return;
+      try {
+        const qIdx = callbackUrl.indexOf('?');
+        const query = qIdx >= 0 ? callbackUrl.slice(qIdx + 1) : '';
+        await this.processOAuthParams(new URLSearchParams(query), false);
+      } catch (e) {
+        this.toast(`Spotify callback error: ${e.message}`);
+      }
+    }
+
     async handleOAuthCallbackIfPresent() {
       if (typeof window === 'undefined' || !window.location) return;
       const params = new URLSearchParams(window.location.search);
+      if (!params.get('code') && !params.get('error')) return;
+      await this.processOAuthParams(params, true);
+    }
+
+    async processOAuthParams(params, cleanHistory) {
       const code = params.get('code');
       const state = params.get('state');
       const err = params.get('error');
@@ -189,11 +231,12 @@
       } catch (_) {}
       if (!pkce || (state && pkce.state && state !== pkce.state)) return;
 
-      // Clean URL query params so reload doesn't retry OAuth code
-      try {
-        const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ''}`;
-        window.history.replaceState({}, document.title, cleanUrl);
-      } catch (_) {}
+      if (cleanHistory) {
+        try {
+          const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ''}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        } catch (_) {}
+      }
       try {
         sessionStorage.removeItem(PKCE_KEY);
         localStorage.removeItem(PKCE_KEY);
@@ -229,7 +272,6 @@
         await this.refreshProfileAndLibrary();
         this.tryInitWebPlaybackSdk();
         this.toast('Connected to Spotify!');
-        // Switch straight to Music tab so user sees their playlists immediately
         const musicTab = document.querySelector('.nav-tab[data-view="profile"]');
         if (musicTab) musicTab.click();
       } catch (e) {
@@ -317,7 +359,11 @@
       authUrl.searchParams.set('state', oauthState);
       authUrl.searchParams.set('code_challenge_method', 'S256');
       authUrl.searchParams.set('code_challenge', challenge);
-      window.location.href = authUrl.toString();
+      if (window.GoguNativeAuth && typeof window.GoguNativeAuth.openExternalAuthUrl === 'function') {
+        window.GoguNativeAuth.openExternalAuthUrl(authUrl.toString());
+      } else {
+        window.location.href = authUrl.toString();
+      }
     }
 
     async signOut(silent) {
