@@ -1,4 +1,5 @@
 (function (root) {
+  const DEFAULT_SPOTIFY_CLIENT_ID = '3f4cb52e17814e399a9ff46c78a4273f';
   const STORAGE_KEY = 'gogu_spotify_v1';
   const PKCE_KEY = 'gogu_spotify_pkce_v1';
   const SCOPES = [
@@ -99,7 +100,7 @@
   class GoguSpotifyController {
     constructor() {
       this.state = {
-        clientId: (root.GOGU_SPOTIFY_CONFIG && root.GOGU_SPOTIFY_CONFIG.clientId) || '',
+        clientId: (root.GOGU_SPOTIFY_CONFIG && root.GOGU_SPOTIFY_CONFIG.clientId) || DEFAULT_SPOTIFY_CLIENT_ID,
         accessToken: null,
         refreshToken: null,
         expiresAt: 0,
