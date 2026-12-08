@@ -103,15 +103,19 @@
     unsubPublicLobbies: null,
     lastWinnerAnnounced: null,
     lastNotifiedTurnKey: null,
+    lastNotifiedRoundKey: null,
     turnSweepTimer: null,
     pendingPlayOriginRect: null,
     prevTableSnap: null,
     turnTimer: {
       intervalId: null,
+      rafId: null,
       timeoutId: null,
       deadlineMs: null,
       durationMs: 10000,
       key: null,
+      lastSecs: null,
+      labelText: '',
     },
   };
 
@@ -151,6 +155,10 @@
       v.classList.toggle('active', v.id === `view-${viewId}`);
     });
     if (viewId !== 'table' && state.mode === 'solo') clearTurnTimer();
+    if (viewId === 'table' && window.GoguSpotify && window.GoguSpotify.state && window.GoguSpotify.state.activeEmbed && !window.GoguSpotify.dockCollapsed) {
+      window.GoguSpotify.dockCollapsed = true;
+      window.GoguSpotify.renderDock();
+    }
     if (viewId === 'menu') renderStartMenuUi();
     else if (viewId === 'table' && state.publicView) renderTable();
     else if (viewId === 'multiplayer') { refreshHostNetworkInfo(false); startWatchingPublicLobbies(); refreshPublicLobbies(false); renderRejoinableLobbiesUi(); refreshRejoinableLobbiesStatus(); }
@@ -1265,14 +1273,16 @@
   function scheduleSoloNextRound() {
     if (state.mode !== 'solo' || !state.soloGame || state.soloGame.phase !== 'round_over') return;
     if (state.soloNextRoundTimer) return;
-    state.soloNextRoundTimer = setTimeout(() => advanceSoloNextRoundNow(), 3500);
+    state.soloNextRoundTimer = setTimeout(() => advanceSoloNextRoundNow(), 4200);
   }
 
   function clearTurnTimer() {
     if (state.turnTimer.intervalId) { clearInterval(state.turnTimer.intervalId); state.turnTimer.intervalId = null; }
+    if (state.turnTimer.rafId) { cancelAnimationFrame(state.turnTimer.rafId); state.turnTimer.rafId = null; }
     if (state.turnTimer.timeoutId) { clearTimeout(state.turnTimer.timeoutId); state.turnTimer.timeoutId = null; }
     state.turnTimer.deadlineMs = null;
     state.turnTimer.key = null;
+    state.turnTimer.lastSecs = null;
     const box = document.getElementById('turn-timer-box');
     if (box) { box.classList.add('hidden'); box.classList.remove('warn', 'urgent'); }
   }
@@ -1286,14 +1296,33 @@
 
     const remaining = Math.max(0, state.turnTimer.deadlineMs - Date.now());
     const secs = Math.ceil(remaining / 1000);
-    const pct = Math.max(0, Math.min(100, (remaining / (state.turnTimer.durationMs || 10000)) * 100));
+    const ratio = Math.max(0, Math.min(1, remaining / (state.turnTimer.durationMs || 10000)));
 
-    box.classList.remove('hidden');
-    box.classList.toggle('warn', secs <= 5 && secs > 3);
-    box.classList.toggle('urgent', secs <= 3);
-    if (labelEl && labelText) labelEl.textContent = labelText;
-    if (textEl) textEl.textContent = `${secs}s`;
-    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (box.classList.contains('hidden')) box.classList.remove('hidden');
+    if (labelEl && labelText && labelEl.textContent !== labelText) labelEl.textContent = labelText;
+    if (secs !== state.turnTimer.lastSecs) {
+      state.turnTimer.lastSecs = secs;
+      box.classList.toggle('warn', secs <= 5 && secs > 3);
+      box.classList.toggle('urgent', secs <= 3);
+      if (textEl) textEl.textContent = `${secs}s`;
+    }
+    if (fillEl) fillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+  }
+
+  function startTurnTimerRaf(labelText) {
+    if (state.turnTimer.rafId) cancelAnimationFrame(state.turnTimer.rafId);
+    state.turnTimer.labelText = labelText;
+    const tick = () => {
+      if (!state.turnTimer.deadlineMs) { state.turnTimer.rafId = null; return; }
+      updateTurnTimerVisual(state.turnTimer.labelText);
+      if (Date.now() < state.turnTimer.deadlineMs) {
+        state.turnTimer.rafId = requestAnimationFrame(tick);
+      } else {
+        state.turnTimer.rafId = null;
+      }
+    };
+    updateTurnTimerVisual(labelText);
+    state.turnTimer.rafId = requestAnimationFrame(tick);
   }
 
   function syncTurnTimer(view, hasPlayableCard) {
@@ -1327,8 +1356,7 @@
       state.turnTimer.key = key;
       state.turnTimer.durationMs = TURN_MS;
       state.turnTimer.deadlineMs = Date.now() + TURN_MS;
-      updateTurnTimerVisual(labelText);
-      state.turnTimer.intervalId = setInterval(() => updateTurnTimerVisual(labelText), 100);
+      startTurnTimerRaf(labelText);
       state.turnTimer.timeoutId = setTimeout(() => {
         clearTurnTimer();
         if (state.mode !== 'solo' || !state.soloGame || state.soloGame.phase !== 'playing') return;
@@ -1361,12 +1389,13 @@
     const dur = view.turnDurationMs || TURN_MS;
     const key = `mp:${view.turnNumber}:${view.currentPlayer}:${view.drawnPlayableCardId || ''}`;
     if (state.turnTimer.intervalId) clearInterval(state.turnTimer.intervalId);
+    if (state.turnTimer.rafId) cancelAnimationFrame(state.turnTimer.rafId);
     if (state.turnTimer.timeoutId) clearTimeout(state.turnTimer.timeoutId);
     state.turnTimer.key = key;
     state.turnTimer.durationMs = dur;
     state.turnTimer.deadlineMs = Date.now() + view.turnRemainingMs;
-    updateTurnTimerVisual(labelText);
-    state.turnTimer.intervalId = setInterval(() => updateTurnTimerVisual(labelText), 100);
+    state.turnTimer.lastSecs = null;
+    startTurnTimerRaf(labelText);
   }
 
   function startSoloMatch(keepScores = false, openTable = true) {
@@ -1376,6 +1405,7 @@
     state.hasActiveMatch = true;
     state.lastWinnerAnnounced = null;
     state.lastNotifiedTurnKey = null;
+    state.lastNotifiedRoundKey = null;
     state.prevTableSnap = null;
     state.pendingPlayOriginRect = null;
 
@@ -1421,7 +1451,7 @@
       renderTable();
       checkVictoryHooks();
       scheduleSoloBots();
-    }, 820);
+    }, 1150);
   }
 
   function attemptPlayCard(card, sourceButtonEl) {
@@ -1641,10 +1671,30 @@
   // ========================
   // TABLE RENDERING & ANIMATIONS
   // ========================
-  function triggerYourTurnSweep(view) {
+  function triggerTableSweep({ title, subtitle, accent, glow }) {
     const el = document.getElementById('turn-sweep-notifier');
+    const titleEl = document.getElementById('turn-sweep-title') || el?.querySelector('.turn-sweep-title');
     const sub = document.getElementById('turn-sweep-sub');
-    if (state.currentView !== 'table' || !el || !view || view.phase !== 'playing') return;
+    if (state.currentView !== 'table' || !el) return;
+
+    const barColor = accent || '#fbbf24';
+    el.style.setProperty('--turn-accent', barColor);
+    el.style.setProperty('--turn-accent-glow', glow || `${barColor}88`);
+    if (titleEl) titleEl.textContent = title || 'YOUR TURN!';
+    if (sub) sub.textContent = subtitle || '';
+    if (state.turnSweepTimer) clearTimeout(state.turnSweepTimer);
+    el.classList.remove('hidden', 'sweeping');
+    void el.offsetWidth;
+    el.classList.add('sweeping');
+    state.turnSweepTimer = setTimeout(() => {
+      el.classList.remove('sweeping');
+      el.classList.add('hidden');
+      state.turnSweepTimer = null;
+    }, 2500);
+  }
+
+  function triggerYourTurnSweep(view) {
+    if (state.currentView !== 'table' || !view || view.phase !== 'playing') return;
     if (view.currentPlayer !== view.viewerIndex || view.drawnPlayableCardId) return;
     const turnKey = `${state.mode}-${state.mp.roomCode || 'solo'}-${view.turnNumber}-${view.currentPlayer}`;
     if (state.lastNotifiedTurnKey === turnKey) return;
@@ -1652,18 +1702,33 @@
 
     const accent = view.activeColor === 'cobalt' ? C.COLOR_META.cobalt.hex : ((state.activeTheme.palette && state.activeTheme.palette[view.activeColor]) || C.COLOR_META[view.activeColor].hex);
     const topSym = C.SYMBOL_MAP[view.discardTop.symbol];
-    el.style.setProperty('--turn-accent', accent);
-    el.style.setProperty('--turn-accent-glow', `${accent}88`);
-    if (sub) sub.textContent = `Match ${C.COLOR_META[view.activeColor].label} or ${topSym ? topSym.label : view.discardTop.symbol} — or Draw!`;
+    const subText = `Match ${C.COLOR_META[view.activeColor].label} or ${topSym ? topSym.label : view.discardTop.symbol} — or Draw!`;
     if (state.mode === 'multiplayer' && typeof document !== 'undefined' && document.hidden && Notifs) {
-      Notifs.notifyMatchAlert('Your Turn in Gogu!', `Match ${C.COLOR_META[view.activeColor].label} or ${topSym ? topSym.label : view.discardTop.symbol} — or Draw a card!`);
+      Notifs.notifyMatchAlert('Your Turn in Gogu!', subText);
     }
-    if (state.turnSweepTimer) clearTimeout(state.turnSweepTimer);
-    el.classList.remove('hidden', 'sweeping');
-    void el.offsetWidth;
-    el.classList.add('sweeping');
+    triggerTableSweep({ title: 'YOUR TURN!', subtitle: subText, accent, glow: `${accent}88` });
     Sfx.yourTurn();
-    state.turnSweepTimer = setTimeout(() => { el.classList.remove('sweeping'); el.classList.add('hidden'); state.turnSweepTimer = null; }, 1800);
+  }
+
+  function triggerRoundOverSweep(view) {
+    if (state.currentView !== 'table' || !view || view.phase !== 'round_over') return;
+    const sum = view.lastRoundSummary || {};
+    const rNum = sum.roundNumber || view.roundNumber || 1;
+    const roundKey = `${state.mode}-${state.mp.roomCode || 'solo'}-r${rNum}-${sum.winnerName || ''}`;
+    if (state.lastNotifiedRoundKey === roundKey) return;
+    state.lastNotifiedRoundKey = roundKey;
+
+    const roundDmg = sum.damage || (view.rules && view.rules.roundDamage) || 25;
+    const koNames = (sum.knockedOutSeats || []).map((s) => view.players[s]?.name).filter(Boolean);
+    const koNote = koNames.length ? ` • KO: ${koNames.join(', ')}` : '';
+    const subText = `${sum.winnerName || 'Winner'} won! Opponents -${roundDmg} HP${koNote} • Dealing Round ${rNum + 1}...`;
+    triggerTableSweep({
+      title: `ROUND ${rNum} COMPLETE!`,
+      subtitle: subText,
+      accent: '#f59e0b',
+      glow: 'rgba(245, 158, 11, 0.65)',
+    });
+    Sfx.win();
   }
 
   function getSeatDomRect(seatIdx, view) {
@@ -1696,7 +1761,7 @@
       const dx = (toRect.left + (toRect.width || 94) / 2) - (fromRect.left + (toRect.width || 94) / 2);
       const dy = (toRect.top + (toRect.height || 136) / 2) - (fromRect.top + (toRect.height || 136) / 2);
       requestAnimationFrame(() => requestAnimationFrame(() => { wrapper.style.transform = `translate3d(${dx}px,${dy}px,0) scale(${toScale}) rotate(${toRot}deg)`; }));
-      setTimeout(() => { wrapper.remove(); if (onArrive) onArrive(); }, isDraw ? 355 : 375);
+      setTimeout(() => { wrapper.remove(); if (onArrive) onArrive(); }, isDraw ? 560 : 600);
     };
     if (delayMs > 0) setTimeout(run, delayMs);
     else run();
@@ -1704,52 +1769,67 @@
 
   function runCardTransitionAnimations(prevSnap, view) {
     if (!prevSnap || state.currentView !== 'table' || prevSnap.mode !== state.mode || view.turnNumber < prevSnap.turnNumber) return;
+    // Batch all DOM layout reads BEFORE mutating styles/nodes to stay locked at 60 FPS
     const drawRect = document.getElementById('draw-pile-stack')?.getBoundingClientRect();
     const discardEl = document.getElementById('discard-pile-visual');
     const discardRect = discardEl?.getBoundingClientRect();
 
+    let playJob = null;
     if (view.discardTop && view.discardTop.id !== prevSnap.discardTopId && discardRect) {
       const playedBy = typeof view.discardTop.playedBy === 'number' ? view.discardTop.playedBy : null;
       const isMe = playedBy === view.viewerIndex;
       const fromRect = (isMe && state.pendingPlayOriginRect) ? state.pendingPlayOriginRect : (playedBy !== null ? getSeatDomRect(playedBy, view) : null);
       state.pendingPlayOriginRect = null;
       if (fromRect) {
-        const cardTheme = playedBy !== null ? getThemeForSeat(playedBy) : state.activeTheme;
-        const cardFx = playedBy !== null ? getEffectForSeat(playedBy) : (state.prefs.cardEffect || 'none');
-        const topLayer = discardEl.querySelector('.discard-layer:last-child');
-        if (topLayer) topLayer.style.opacity = '0';
-        launchCardFlight({
-          cardEl: Renderer.renderCardElement(view.discardTop, cardTheme, cardFx),
+        playJob = {
+          playedBy,
+          isMe,
           fromRect,
-          toRect: discardRect,
-          fromScale: isMe ? 1.04 : 0.48,
-          toScale: 1,
-          fromRot: isMe ? -6 : 14,
-          toRot: 0,
-          onArrive: () => { if (topLayer) { topLayer.style.opacity = '1'; topLayer.classList.add('just-landed'); } },
-        });
+          topLayer: discardEl.querySelector('.discard-layer:last-child'),
+        };
       }
     } else state.pendingPlayOriginRect = null;
 
     const me = view.players[view.viewerIndex];
     const myNew = (me && me.hand) ? me.hand.filter((c) => !prevSnap.myHandIds.has(c.id)) : [];
+    const drawJobs = [];
     if (myNew.length > 0 && drawRect) {
       myNew.slice(0, 4).forEach((card, idx) => {
         const btn = document.querySelector(`#player-hand .hand-card-btn[data-card-id="${card.id}"]`);
         if (!btn) return;
-        btn.classList.add('card-arriving');
-        launchCardFlight({
-          cardEl: Renderer.renderCardElement(card, state.activeTheme, state.prefs.cardEffect || 'none'),
-          fromRect: drawRect,
-          toRect: btn.getBoundingClientRect(),
-          fromScale: 0.9,
-          toScale: 1,
-          fromRot: -10,
-          toRot: 0,
-          delayMs: idx * 80,
-          isDraw: true,
-          onArrive: () => btn.classList.remove('card-arriving'),
-        });
+        drawJobs.push({ card, idx, btn, toRect: btn.getBoundingClientRect() });
+      });
+    }
+
+    if (playJob) {
+      const cardTheme = playJob.playedBy !== null ? getThemeForSeat(playJob.playedBy) : state.activeTheme;
+      const cardFx = playJob.playedBy !== null ? getEffectForSeat(playJob.playedBy) : (state.prefs.cardEffect || 'none');
+      if (playJob.topLayer) playJob.topLayer.style.opacity = '0';
+      launchCardFlight({
+        cardEl: Renderer.renderCardElement(view.discardTop, cardTheme, cardFx),
+        fromRect: playJob.fromRect,
+        toRect: discardRect,
+        fromScale: playJob.isMe ? 1.04 : 0.48,
+        toScale: 1,
+        fromRot: playJob.isMe ? -6 : 14,
+        toRot: 0,
+        onArrive: () => { if (playJob.topLayer) { playJob.topLayer.style.opacity = '1'; playJob.topLayer.classList.add('just-landed'); } },
+      });
+    }
+
+    for (const job of drawJobs) {
+      job.btn.classList.add('card-arriving');
+      launchCardFlight({
+        cardEl: Renderer.renderCardElement(job.card, state.activeTheme, state.prefs.cardEffect || 'none'),
+        fromRect: drawRect,
+        toRect: job.toRect,
+        fromScale: 0.9,
+        toScale: 1,
+        fromRot: -10,
+        toRot: 0,
+        delayMs: job.idx * 130,
+        isDraw: true,
+        onArrive: () => job.btn.classList.remove('card-arriving'),
       });
     }
   }
@@ -1832,6 +1912,7 @@
     document.getElementById('direction-ring').style.borderColor = activeHex;
     document.getElementById('direction-label').textContent = view.direction === 1 ? '↻ Clockwise' : '↺ Counter-Clockwise';
     if (view.phase === 'playing' && view.currentPlayer === meIdx) triggerYourTurnSweep(view);
+    else if (view.phase === 'round_over') triggerRoundOverSweep(view);
 
     const drawStack = document.getElementById('draw-pile-stack');
     drawStack.innerHTML = '';
@@ -2022,7 +2103,7 @@
         state.hasActiveMatch = true;
         state.publicView = msg.state;
         if (msg.state.phase === 'playing') {
-          if (msg.state.turnNumber === 1) { state.lastNotifiedTurnKey = null; state.prevTableSnap = null; }
+          if (msg.state.turnNumber === 1) { state.lastNotifiedTurnKey = null; state.lastNotifiedRoundKey = null; state.prevTableSnap = null; }
           state.lastWinnerAnnounced = null;
           document.getElementById('winner-modal').classList.add('hidden');
         }
@@ -2857,6 +2938,7 @@
     document.getElementById('input-music-upload').addEventListener('change', async (e) => { const f = e.target.files && e.target.files[0]; if (f) await uploadCustomMusicFile(f); e.target.value = ''; });
     document.getElementById('btn-music-play-pause').addEventListener('click', togglePlayPauseMusic);
     document.getElementById('btn-topbar-music').addEventListener('click', togglePlayPauseMusic);
+    document.getElementById('now-playing-chip')?.addEventListener('click', togglePlayPauseMusic);
     document.getElementById('btn-music-mute').addEventListener('click', () => saveUserPrefs({ musicMuted: !state.prefs.musicMuted }));
     document.getElementById('music-volume-slider').addEventListener('input', (e) => { const p = parseInt(e.target.value, 10); saveUserPrefs({ musicVolume: p / 100, musicMuted: p === 0 }); });
     document.getElementById('chk-share-my-music').addEventListener('change', async (e) => { await saveUserPrefs({ shareMyMusic: e.target.checked }); pushMyMusicToRoom(); });

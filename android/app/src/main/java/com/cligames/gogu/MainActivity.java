@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -70,6 +71,7 @@ public class MainActivity extends BridgeActivity {
         // because Android WebView only exposes interfaces added before page load begins.
         WebView webView = findViewById(com.getcapacitor.android.R.id.webview);
         if (webView != null) {
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             FirebaseCrashlytics crashlytics = FirebaseCrashlytics.getInstance();
             webView.addJavascriptInterface(new CrashlyticsBridge(crashlytics), "GoguNativeCrashlytics");
             webView.addJavascriptInterface(new NativeAuthBridge(), "GoguNativeAuth");

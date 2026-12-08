@@ -191,7 +191,7 @@ html, body {
   padding: 7px 14px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: color 0.2s ease, background-color 0.2s ease;
 }
 
 .nav-tab:hover {
@@ -320,10 +320,10 @@ html, body {
   gap: 8px;
   padding: 6px 12px;
   border-radius: 12px;
-  background: rgba(9, 14, 22, 0.78);
+  background: rgba(9, 14, 22, 0.9);
   border: 2px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(8px);
-  transition: all 0.2s ease;
+  transition: transform 0.28s ease, border-color 0.28s ease;
+  contain: layout style;
 }
 
 .seat-plate.is-turn {
@@ -1769,23 +1769,24 @@ input[type="text"]:focus, select:focus {
 }
 
 .turn-sweep-notifier.sweeping .turn-sweep-bar {
-  animation: turnSweepAcross 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: turnSweepAcross 2.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
 }
 
 .turn-sweep-title {
-  font-size: 40px;
+  font-size: clamp(26px, 5vw, 40px);
   font-weight: 900;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   color: #ffffff;
-  text-shadow: 0 0 22px var(--turn-accent, #fbbf24), 0 3px 10px rgba(0, 0, 0, 0.85);
-  line-height: 1.05;
+  text-shadow: 0 0 18px var(--turn-accent, #fbbf24), 0 3px 10px rgba(0, 0, 0, 0.85);
+  line-height: 1.08;
 }
 
 .turn-sweep-sub {
-  margin-top: 4px;
-  font-size: 14px;
+  margin-top: 5px;
+  font-size: clamp(12.5px, 2.2vw, 15px);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: #e2e8f0;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
@@ -1793,19 +1794,19 @@ input[type="text"]:focus, select:focus {
 @keyframes turnSweepAcross {
   0% {
     opacity: 0;
-    transform: translateX(-100%);
+    transform: translate3d(-100%, 0, 0);
   }
-  16% {
+  15% {
     opacity: 1;
-    transform: translateX(0%);
+    transform: translate3d(0%, 0, 0);
   }
-  78% {
+  80% {
     opacity: 1;
-    transform: translateX(0%);
+    transform: translate3d(0%, 0, 0);
   }
   100% {
     opacity: 0;
-    transform: translateX(100%);
+    transform: translate3d(100%, 0, 0);
   }
 }
 
@@ -1995,20 +1996,21 @@ input[type="text"]:focus, select:focus {
   pointer-events: none;
   will-change: transform, opacity;
   transform-origin: center center;
-  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.6);
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease;
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.58);
+  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s ease;
 }
 
 .flying-card.draw-flight {
-  transition: transform 0.34s cubic-bezier(0.18, 0.89, 0.32, 1.12), opacity 0.34s ease;
+  transition: transform 0.54s cubic-bezier(0.2, 0.88, 0.32, 1.06), opacity 0.48s ease;
 }
 
 .discard-layer {
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+  contain: layout style;
 }
 
 .discard-layer.just-landed {
-  animation: discardLandPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: discardLandPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes discardLandPop {
@@ -2017,16 +2019,16 @@ input[type="text"]:focus, select:focus {
 }
 
 .hand-card-btn {
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin 0.22s ease, opacity 0.22s ease;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
 }
 
 .hand-card-btn.card-arriving {
   opacity: 0;
-  transform: translateY(18px) scale(0.92);
+  transform: translate3d(0, 22px, 0) scale(0.92);
 }
 
 .mini-card-back {
-  transition: transform 0.2s ease, margin 0.2s ease;
+  transition: transform 0.3s ease;
 }
 
 /* Rule Settings & Presets */
@@ -3385,16 +3387,13 @@ body.android-app {
   height: 78%;
   transform: none;
   color: var(--card-accent, #2B7FFF);
-  filter:
-    drop-shadow(0 0 9px var(--card-glow, rgba(43, 127, 255, 0.62)))
-    drop-shadow(0 3px 5px rgba(0, 0, 0, 0.85));
+  filter: drop-shadow(0 0 7px var(--card-glow, rgba(43, 127, 255, 0.58)));
 }
 
 .gogu-card.promo-obsidian-card .gogu-card-corner {
   color: var(--card-accent, #2B7FFF);
-  filter:
-    drop-shadow(0 0 5px var(--card-glow, rgba(43, 127, 255, 0.65)))
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+  filter: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 }
 
 .gogu-card.promo-obsidian-card .gogu-card-label {
@@ -3429,9 +3428,7 @@ body.android-app {
   width: 76%;
   height: 76%;
   color: #ffffff;
-  filter:
-    drop-shadow(0 0 10px rgba(255, 255, 255, 0.75))
-    drop-shadow(0 0 14px rgba(43, 127, 255, 0.7));
+  filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.78));
 }
 
 /* Playable card lift with glowing golden + card-color aura */
@@ -3742,19 +3739,25 @@ body.android-app {
   font-weight: 600;
 }
 
-/* Floating collapsible Spotify Mini-Dock */
+/* Floating collapsible Spotify Mini-Dock (Top-docked so it NEVER blocks player's cards) */
 .spotify-mini-dock {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 60;
-  width: min(340px, calc(100vw - 24px));
-  border-radius: 14px;
-  background: rgba(8, 16, 26, 0.96);
-  border: 1.5px solid rgba(29, 185, 84, 0.6);
-  box-shadow: 0 0 24px rgba(29, 185, 84, 0.25), 0 12px 32px rgba(0, 0, 0, 0.75);
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  right: 12px;
+  bottom: auto;
+  z-index: 65;
+  width: min(310px, calc(100vw - 24px));
+  border-radius: 12px;
+  background: rgba(8, 16, 26, 0.97);
+  border: 1.5px solid rgba(29, 185, 84, 0.65);
+  box-shadow: 0 0 18px rgba(29, 185, 84, 0.22), 0 8px 24px rgba(0, 0, 0, 0.72);
   overflow: hidden;
-  backdrop-filter: blur(10px);
+  contain: layout style;
+}
+
+.spotify-mini-dock.collapsed {
+  width: auto;
+  max-width: min(260px, calc(100vw - 24px));
 }
 
 .spotify-mini-dock.hidden {
@@ -3970,4 +3973,291 @@ body.android-app {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* =====================================================================
+   60 FPS GPU COMPOSITING & UNOBSTRUCTED PLAYER HAND LAYOUT
+   Guarantees cards are always large, unclipped, and never blocked by UI.
+   ===================================================================== */
+.table-surface {
+  padding: 6px 12px max(8px, env(safe-area-inset-bottom, 8px));
+  gap: 4px;
+}
+
+.table-surface.promo-arena-table::before,
+.table-surface.promo-arena-table::after {
+  transform: translateZ(0);
+  contain: strict;
+}
+
+.table-middle {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 6px;
+}
+
+.center-arena {
+  min-height: 0;
+  gap: 5px;
+}
+
+.gogu-card,
+.gogu-card-back {
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+.gogu-card-corner {
+  filter: none;
+}
+
+.turn-timer-fill {
+  width: 100% !important;
+  transform-origin: left center;
+  will-change: transform;
+  transition: none !important;
+}
+
+.music-chip {
+  cursor: pointer;
+  border-color: rgba(29, 185, 84, 0.5);
+  background: rgba(8, 22, 16, 0.88);
+  color: #bbf7d0;
+}
+
+.music-chip:hover {
+  border-color: #1ed760;
+}
+
+/* Keep bottom player hand anchored, prominent, and NEVER clipped or covered */
+.seat-bottom {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 16;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.player-hand {
+  --hand-card-w: clamp(72px, min(17.5vw, 15.8vh), 114px);
+  --hand-card-h: calc(var(--hand-card-w) * 1.446);
+  min-height: calc(var(--hand-card-h) + 34px);
+  padding: 22px 14px 10px;
+  align-items: flex-end;
+  justify-content: safe center;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  contain: layout style;
+}
+
+.player-hand .gogu-card {
+  width: var(--hand-card-w);
+  height: var(--hand-card-h);
+}
+
+.player-hand .hand-card-btn {
+  margin-left: clamp(-14px, -1.2vw, -4px);
+  flex-shrink: 0;
+}
+
+.player-hand .hand-card-btn:first-child {
+  margin-left: 0;
+}
+
+.player-hand .hand-card-btn.playable {
+  transform: translate3d(0, -12px, 0);
+}
+
+.player-hand .hand-card-btn.playable:hover,
+.player-hand .hand-card-btn.playable:focus-visible {
+  transform: translate3d(0, -18px, 0) scale(1.04);
+  z-index: 25;
+}
+
+.player-hand .hand-card-btn.unplayable .gogu-card {
+  filter: brightness(0.76) saturate(0.86);
+}
+
+/* Compact, unobstructed phone & foldable Play Table layout */
+@media (max-width: 760px) {
+  .topbar {
+    height: auto;
+    min-height: 44px;
+    padding: 4px 8px;
+    gap: 4px 8px;
+    flex-wrap: wrap;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .brand-title {
+    font-size: 15px;
+  }
+  .brand-emblem {
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+  }
+  .nav-tabs {
+    padding: 2px;
+    gap: 3px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .nav-tab {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+  .topbar-actions {
+    gap: 4px;
+  }
+  .topbar-actions .icon-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+  .topbar-actions .pill-badge {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+  .table-hud-top {
+    margin-bottom: 0;
+    gap: 4px;
+  }
+  .table-hud-top .hud-chip {
+    font-size: 10.5px;
+    padding: 3px 8px;
+  }
+  .table-hud-top .btn-sm {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  #seat-top .mini-hand {
+    display: none;
+  }
+  .seat-plate {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .seat-avatar {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 12px !important;
+  }
+  .self-avatar {
+    width: 34px !important;
+    height: 34px !important;
+    font-size: 13px !important;
+  }
+  .player-bar {
+    padding: 4px 8px;
+    gap: 4px 6px;
+    flex-wrap: nowrap;
+  }
+  .player-identity {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  #self-round-pill,
+  #self-score {
+    display: none;
+  }
+  .player-name {
+    font-size: 12.5px;
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .self-hp-wrap {
+    min-width: 96px;
+    padding: 3px 7px;
+  }
+  .count-pill {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+  .player-controls {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  .player-controls .btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+  .piles-row {
+    gap: 18px;
+  }
+  .table-surface.promo-arena-table .piles-row {
+    padding: 8px 14px 6px;
+  }
+  .direction-ring {
+    padding: 2px 10px;
+    font-size: 10.5px;
+  }
+  .turn-banner {
+    font-size: 11px;
+    padding: 3px 10px;
+  }
+  .player-hand {
+    --hand-card-w: clamp(74px, min(20vw, 17.5vh), 102px);
+    --hand-card-h: calc(var(--hand-card-w) * 1.446);
+    min-height: calc(var(--hand-card-h) + 32px);
+    padding: 20px 10px 8px;
+  }
+  .player-hand .hand-card-btn {
+    margin-left: -10px;
+  }
+  .spotify-mini-dock {
+    top: calc(env(safe-area-inset-top, 0px) + 46px);
+    right: 8px;
+    left: auto;
+    width: min(290px, calc(100vw - 16px));
+  }
+}
+
+/* Landscape phone / short height: keep cards big and center piles compact */
+@media (max-height: 620px) {
+  :root {
+    --card-w: clamp(48px, min(9vw, 13.5vh), 76px);
+    --card-h: calc(var(--card-w) * 1.446);
+  }
+  .topbar {
+    height: 42px;
+    padding: 0 10px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  #seat-top .mini-hand,
+  .direction-ring,
+  .pile-caption,
+  .action-feed {
+    display: none;
+  }
+  .player-bar {
+    padding: 3px 10px;
+  }
+  .self-avatar {
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 12px !important;
+  }
+  .player-hand {
+    --hand-card-w: clamp(66px, min(11vw, 22vh), 92px);
+    --hand-card-h: calc(var(--hand-card-w) * 1.446);
+    min-height: calc(var(--hand-card-h) + 26px);
+    padding: 16px 12px 6px;
+  }
+  .player-hand .hand-card-btn {
+    margin-left: -8px;
+  }
+  .spotify-mini-dock {
+    top: 46px;
+    right: 8px;
+  }
 }

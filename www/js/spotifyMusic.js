@@ -595,7 +595,7 @@
       const existing = frameWrap.querySelector('iframe');
       if (!existing || existing.src !== this.state.activeEmbed.embedUrl) {
         frameWrap.innerHTML =
-          `<iframe src="${escapeHtml(this.state.activeEmbed.embedUrl)}" width="100%" height="152" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius:12px;"></iframe>`;
+          `<iframe src="${escapeHtml(this.state.activeEmbed.embedUrl)}" width="100%" height="80" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius:10px;display:block;"></iframe>`;
       }
     }
 
