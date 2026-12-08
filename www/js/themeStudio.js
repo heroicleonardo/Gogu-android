@@ -262,6 +262,16 @@
       return this.getAllThemes().find((t) => t.id === this.activeThemeId) || Themes.PRESET_THEMES[0];
     }
 
+    async selectThemeById(themeId) {
+      const found = this.getAllThemes().find((t) => t.id === themeId);
+      if (!found) return null;
+      this.activeThemeId = found.id;
+      await this.persist();
+      this.renderStudio();
+      this.onThemeChange(found);
+      return found;
+    }
+
     async persist() {
       const payload = {
         customThemes: this.customThemes,

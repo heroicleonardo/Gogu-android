@@ -28,7 +28,7 @@
     mode: 'solo',
     soloPlayerCount: 4,
     mpPlayerCount: 4,
-    mpFillWithBots: true,
+    mpFillWithBots: false,
     hasActiveMatch: false,
     spectating: false,
     spectatorOnly: false,
@@ -59,6 +59,10 @@
     matchHistory: [],
 
     myMusicTracks: [],
+    soloPlaylist: [],
+    playlistAudioCache: {},
+    activeMatchPlaylist: [],
+    activeMatchPlaylistIndex: -1,
     currentAudioSource: null,
     isMusicPlaying: false,
     peerMusicByHash: {},
@@ -88,6 +92,8 @@
       seats: [],
       seatThemeIndex: [null, null, null, null],
       seatMusicIndex: [null, null, null, null],
+      playlist: [],
+      slotBots: [false, false, false, false],
       activeMusicSeat: null,
       playAgainVotes: [],
       humanCount: 0,
@@ -107,6 +113,15 @@
     lastNotifiedTurnKey: null,
     lastNotifiedRoundKey: null,
     turnSweepTimer: null,
+    rulesIntro: {
+      active: false,
+      deadlineMs: null,
+      durationMs: 10000,
+      rafId: null,
+      timerId: null,
+      lastSecs: null,
+      lastKey: null,
+    },
     pendingPlayOriginRect: null,
     prevTableSnap: null,
     turnTimer: {
@@ -208,8 +223,445 @@
     }
   }
 
+  const MAX_MATCH_PLAYLIST_SONGS = 10;
+
+  function parseSpotifyLinkQuick(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return null;
+    const uriMatch = str.match(/^spotify:(track|playlist|album|artist):([a-zA-Z0-9]+)$/i);
+    if (uriMatch) {
+      const type = uriMatch[1].toLowerCase();
+      const id = uriMatch[2];
+      return { type, id, uri: `spotify:${type}:${id}`, embedUrl: `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=0` };
+    }
+    const urlMatch = str.match(/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?(track|playlist|album|artist)\/([a-zA-Z0-9]+)/i);
+    if (urlMatch) {
+      const type = urlMatch[1].toLowerCase();
+      const id = urlMatch[2];
+      return { type, id, uri: `spotify:${type}:${id}`, embedUrl: `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=0` };
+    }
+    return null;
+  }
+
+  function clearMatchRulesIntro() {
+    if (state.rulesIntro.rafId) { cancelAnimationFrame(state.rulesIntro.rafId); state.rulesIntro.rafId = null; }
+    if (state.rulesIntro.timerId) { clearTimeout(state.rulesIntro.timerId); state.rulesIntro.timerId = null; }
+    state.rulesIntro.active = false;
+    state.rulesIntro.deadlineMs = null;
+    state.rulesIntro.lastSecs = null;
+    document.getElementById('match-rules-intro-overlay')?.classList.add('hidden');
+  }
+
+  function startMatchRulesIntro({ rules, playerCount, durationMs = 10000, key, onComplete }) {
+    const cleanDuration = Math.max(1000, Number(durationMs) || 10000);
+    if (key && state.rulesIntro.lastKey === key) return;
+    clearMatchRulesIntro();
+    state.rulesIntro.lastKey = key || `intro-${Date.now()}`;
+    state.rulesIntro.active = true;
+    state.rulesIntro.durationMs = cleanDuration;
+    state.rulesIntro.deadlineMs = Date.now() + cleanDuration;
+    state.rulesIntro.lastSecs = null;
+
+    const overlay = document.getElementById('match-rules-intro-overlay');
+    const bar = document.getElementById('rules-intro-bar');
+    const kickerEl = document.getElementById('rules-intro-kicker');
+    const titleEl = document.getElementById('rules-intro-title');
+    const specsEl = document.getElementById('rules-intro-specs');
+    const chipsEl = document.getElementById('rules-intro-chips');
+    const fillEl = document.getElementById('rules-intro-progress-fill');
+    if (!overlay || !bar) {
+      state.rulesIntro.active = false;
+      if (onComplete) onComplete();
+      return;
+    }
+
+    const r = Engine.normalizeRules(rules);
+    const presetName = detectRulePresetName(r);
+    const t = state.activeTheme || Themes.PRESET_THEMES[0];
+    const pal = t.palette || Themes.PRESET_THEMES[0].palette;
+    const accent1 = pal.amber || '#fbbf24';
+    const accent2 = C.COLOR_META.cobalt.hex;
+    bar.style.setProperty('--intro-accent', accent1);
+    bar.style.setProperty('--intro-accent-2', accent2);
+    bar.style.setProperty('--intro-glow', `${accent1}66`);
+    if (t.tableMatStyle) {
+      bar.style.setProperty('--intro-bg', `linear-gradient(155deg, rgba(8, 14, 26, 0.94), rgba(5, 9, 18, 0.96)), ${t.tableMatStyle}`);
+    }
+
+    if (titleEl) titleEl.textContent = presetName.toUpperCase();
+    if (specsEl) {
+      specsEl.innerHTML = `
+        <span class="rules-intro-spec-pill">${playerCount || 4} Players</span>
+        <span class="rules-intro-spec-pill">${r.startingHandSize} Starting Cards</span>
+        <span class="rules-intro-spec-pill">♥ ${r.startingHp} HP</span>
+        <span class="rules-intro-spec-pill">-${r.roundDamage} HP / Round Win</span>
+      `;
+    }
+    if (chipsEl) {
+      const enabledDefs = C.RULE_DEFINITIONS.filter((d) => {
+        if (d.key === 'enableGoguCatch') return !r.enableGoguCatch;
+        return Boolean(r[d.key]);
+      });
+      if (!enabledDefs.length) {
+        chipsEl.innerHTML = `<div class="rules-intro-chip"><strong>Standard Gogu:</strong> Match Color or Shape • Shout GOGU! on 1 card • Last survivor wins!</div>`;
+      } else {
+        chipsEl.innerHTML = enabledDefs.map((d) => {
+          const label = d.key === 'enableGoguCatch' ? 'Chill GOGU (No Penalty)' : d.name;
+          return `<div class="rules-intro-chip"><strong>${escapeHtml(label)}:</strong> ${escapeHtml(d.desc)}</div>`;
+        }).join('');
+      }
+    }
+
+    overlay.classList.remove('hidden');
+    clearTurnTimer();
+
+    const tick = () => {
+      if (!state.rulesIntro.active || !state.rulesIntro.deadlineMs) return;
+      const rem = Math.max(0, state.rulesIntro.deadlineMs - Date.now());
+      const secs = Math.ceil(rem / 1000);
+      const ratio = Math.max(0, Math.min(1, rem / state.rulesIntro.durationMs));
+      if (secs !== state.rulesIntro.lastSecs) {
+        state.rulesIntro.lastSecs = secs;
+        if (kickerEl) kickerEl.textContent = `MATCH RULES • STARTING IN ${secs}s`;
+      }
+      if (fillEl) fillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      if (rem > 0) {
+        state.rulesIntro.rafId = requestAnimationFrame(tick);
+      } else {
+        clearMatchRulesIntro();
+        if (onComplete) onComplete();
+      }
+    };
+    state.rulesIntro.rafId = requestAnimationFrame(tick);
+    state.rulesIntro.timerId = setTimeout(() => {
+      if (state.rulesIntro.active) {
+        clearMatchRulesIntro();
+        if (onComplete) onComplete();
+      }
+    }, cleanDuration + 120);
+  }
+
+  function renderWaitingRoomRulesEditor(containerId, badgeId, rules, canEdit, onChange) {
+    const wrap = document.getElementById(containerId);
+    const badge = document.getElementById(badgeId);
+    const r = Engine.normalizeRules(rules);
+    const presetName = detectRulePresetName(r);
+    if (badge) badge.textContent = presetName;
+    if (!wrap) return;
+    wrap.innerHTML = '';
+
+    const addRow = (labelText) => {
+      const row = document.createElement('div');
+      row.className = 'waiting-rules-row';
+      if (labelText) {
+        const lbl = document.createElement('div');
+        lbl.className = 'waiting-rules-row-label';
+        lbl.textContent = labelText;
+        row.appendChild(lbl);
+      }
+      wrap.appendChild(row);
+      return row;
+    };
+
+    const presetRow = addRow('Presets');
+    for (const preset of Object.values(C.RULE_PRESETS)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `waiting-rule-pill ${presetName === preset.name ? 'active' : ''}`;
+      btn.textContent = preset.name;
+      btn.disabled = !canEdit;
+      if (canEdit) btn.addEventListener('click', () => onChange({ ...preset.rules }));
+      presetRow.appendChild(btn);
+    }
+
+    const coreRow = addRow('Cards, Health & Round Damage');
+    for (const sz of [5, 7, 10]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `waiting-rule-pill ${r.startingHandSize === sz ? 'active' : ''}`;
+      btn.textContent = `${sz} Cards`;
+      btn.disabled = !canEdit;
+      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, startingHandSize: sz }));
+      coreRow.appendChild(btn);
+    }
+    for (const hp of [50, 100, 150, 200]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `waiting-rule-pill ${r.startingHp === hp ? 'active' : ''}`;
+      btn.textContent = `${hp} HP`;
+      btn.disabled = !canEdit;
+      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, startingHp: hp }));
+      coreRow.appendChild(btn);
+    }
+    for (const dmg of [10, 25, 50]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `waiting-rule-pill ${r.roundDamage === dmg ? 'active' : ''}`;
+      btn.textContent = `-${dmg} HP/win`;
+      btn.disabled = !canEdit;
+      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, roundDamage: dmg }));
+      coreRow.appendChild(btn);
+    }
+
+    const houseRow = addRow('House Rules');
+    for (const def of C.RULE_DEFINITIONS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = Boolean(r[def.key]);
+      btn.className = `waiting-rule-pill ${active ? 'active' : ''}`;
+      btn.textContent = def.name;
+      btn.title = def.desc;
+      btn.disabled = !canEdit;
+      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, [def.key]: !active }));
+      houseRow.appendChild(btn);
+    }
+  }
+
+  function renderWaitingThemePickers() {
+    const allThemes = studioController ? studioController.getAllThemes() : Themes.PRESET_THEMES;
+    const activeId = state.activeTheme ? state.activeTheme.id : Themes.PRESET_THEMES[0].id;
+    const soloName = document.getElementById('solo-active-theme-name');
+    const mpName = document.getElementById('mp-active-theme-name');
+    if (soloName) soloName.textContent = state.activeTheme ? state.activeTheme.name : 'Classic Gogu';
+    if (mpName) mpName.textContent = state.activeTheme ? state.activeTheme.name : 'Classic Gogu';
+
+    for (const id of ['solo-theme-picker', 'mp-waiting-theme-picker']) {
+      const wrap = document.getElementById(id);
+      if (!wrap) continue;
+      wrap.innerHTML = '';
+      for (const th of allThemes) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `waiting-theme-btn ${th.id === activeId ? 'active' : ''}`;
+        const sw = th.cardBackStyle || (th.palette && th.palette.crimson) || '#2B7FFF';
+        btn.innerHTML = `<span class="waiting-theme-swatch" style="background:${sw};"></span><span class="waiting-theme-name">${escapeHtml(th.name)}</span>`;
+        btn.addEventListener('click', async () => {
+          if (state.currentView === 'table') return showToast('Choose your theme in the waiting room before the match starts!');
+          if (studioController && typeof studioController.selectThemeById === 'function') {
+            await studioController.selectThemeById(th.id);
+          } else {
+            state.activeTheme = th;
+            pushMyThemeToRoom();
+          }
+          renderWaitingThemePickers();
+          showToast(`Selected "${th.name}" theme for this match!`);
+        });
+        wrap.appendChild(btn);
+      }
+    }
+  }
+
+  function renderSoloSetupUi() {
+    document.querySelectorAll('[data-solo-count]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.soloCount) === state.soloPlayerCount);
+    });
+    const slotsWrap = document.getElementById('solo-slots-preview');
+    if (slotsWrap) {
+      slotsWrap.innerHTML = '';
+      const count = Engine.clampPlayerCount(state.soloPlayerCount);
+      for (let i = 0; i < count; i++) {
+        const isMe = i === 0;
+        const name = isMe ? (state.prefs.displayName || 'You') : (C.DEFAULT_BOT_NAMES[i - 1] || `CPU ${i}`);
+        const av = isMe ? state.prefs.avatarDataUrl : Media.BOT_AVATARS[(i - 1) % 3];
+        const row = document.createElement('div');
+        row.className = `lobby-seat ${isMe ? 'human' : 'bot-slot'}`;
+        row.innerHTML = `
+          <div class="lobby-seat-top">
+            <span class="score-row-left">
+              <span class="avatar-sm">${Media.renderAvatarHtml(name, av)}</span>
+              <span>Seat ${i + 1}: <strong>${escapeHtml(name)}</strong>${isMe ? ' (You)' : ''}</span>
+            </span>
+            <span class="pill-badge">${isMe ? 'PLAYER' : '🤖 CPU BOT'}</span>
+          </div>
+        `;
+        slotsWrap.appendChild(row);
+      }
+    }
+    renderWaitingThemePickers();
+    renderWaitingRoomRulesEditor(
+      'solo-waiting-rules-editor',
+      'solo-rules-preset-badge',
+      state.prefs.rules,
+      true,
+      async (nextRules) => {
+        await updateRules(nextRules);
+        renderSoloSetupUi();
+      }
+    );
+    renderPlaylistTrackSelects();
+    renderSoloPlaylistUi();
+  }
+
+  function renderPlaylistTrackSelects() {
+    const tracks = state.myMusicTracks || [];
+    for (const selId of ['solo-playlist-track-select', 'mp-playlist-track-select']) {
+      const sel = document.getElementById(selId);
+      if (!sel) continue;
+      const prevVal = sel.value;
+      if (!tracks.length) {
+        sel.innerHTML = '<option value="">No uploaded music yet — tap + Upload Song</option>';
+        continue;
+      }
+      sel.innerHTML = tracks.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+      if (prevVal && tracks.some((t) => t.id === prevVal)) sel.value = prevVal;
+    }
+  }
+
+  async function loadSoloPlaylist() {
+    const saved = await Storage.get('kv', 'solo_playlist_v1');
+    state.soloPlaylist = Array.isArray(saved) ? saved.slice(0, MAX_MATCH_PLAYLIST_SONGS) : [];
+    renderSoloPlaylistUi();
+  }
+
+  async function persistSoloPlaylist() {
+    state.soloPlaylist = (state.soloPlaylist || []).slice(0, MAX_MATCH_PLAYLIST_SONGS);
+    await Storage.set('kv', 'solo_playlist_v1', state.soloPlaylist);
+    renderSoloPlaylistUi();
+  }
+
+  function renderSoloPlaylistUi() {
+    const listEl = document.getElementById('solo-playlist-list');
+    const countEl = document.getElementById('solo-playlist-count');
+    const clearBtn = document.getElementById('btn-solo-playlist-clear');
+    const addBtn = document.getElementById('btn-solo-playlist-add');
+    const addSpBtn = document.getElementById('btn-solo-playlist-add-spotify');
+    const q = state.soloPlaylist || [];
+    if (countEl) countEl.textContent = `${q.length} / ${MAX_MATCH_PLAYLIST_SONGS} Songs`;
+    if (clearBtn) clearBtn.classList.toggle('hidden', q.length === 0);
+    if (addBtn) addBtn.disabled = q.length >= MAX_MATCH_PLAYLIST_SONGS;
+    if (addSpBtn) addSpBtn.disabled = q.length >= MAX_MATCH_PLAYLIST_SONGS;
+    if (!listEl) return;
+    if (!q.length) {
+      listEl.innerHTML = '<div class="empty-downloaded muted small">No songs queued yet (0 / 10). Add uploaded music or a Spotify link above!</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    q.forEach((song, idx) => {
+      const row = document.createElement('div');
+      row.className = 'playlist-queue-item';
+      row.innerHTML = `
+        <span class="playlist-queue-num">${idx + 1}</span>
+        <div class="playlist-queue-meta">
+          <strong>${escapeHtml(song.name)}</strong>
+          <span class="muted small">${song.kind === 'spotify' ? 'Spotify Queue Item' : 'Uploaded Audio Track'}</span>
+        </div>
+      `;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn btn-xs btn-danger';
+      rmBtn.textContent = '×';
+      rmBtn.title = 'Remove from queue';
+      rmBtn.addEventListener('click', async () => {
+        state.soloPlaylist = state.soloPlaylist.filter((s) => s.id !== song.id);
+        await persistSoloPlaylist();
+      });
+      row.appendChild(rmBtn);
+      listEl.appendChild(row);
+    });
+  }
+
+  function renderMpPlaylistUi() {
+    const listEl = document.getElementById('mp-playlist-list');
+    const countEl = document.getElementById('mp-playlist-count');
+    const addBtn = document.getElementById('btn-mp-playlist-add');
+    const addSpBtn = document.getElementById('btn-mp-playlist-add-spotify');
+    const q = state.mp.playlist || [];
+    const isFull = q.length >= MAX_MATCH_PLAYLIST_SONGS;
+    if (countEl) countEl.textContent = `${q.length} / ${MAX_MATCH_PLAYLIST_SONGS} Songs`;
+    if (addBtn) addBtn.disabled = isFull;
+    if (addSpBtn) addSpBtn.disabled = isFull;
+    if (!listEl) return;
+    if (!q.length) {
+      listEl.innerHTML = '<div class="empty-downloaded muted small">No songs in the room playlist yet (0 / 10). Add songs above so everyone listens together!</div>';
+      return;
+    }
+    const isHost = state.mp.yourSeat === state.mp.hostSeat;
+    listEl.innerHTML = '';
+    q.forEach((song, idx) => {
+      const canRemove = isHost || song.addedBySeat === state.mp.yourSeat;
+      const row = document.createElement('div');
+      row.className = 'playlist-queue-item';
+      row.innerHTML = `
+        <span class="playlist-queue-num">${idx + 1}</span>
+        <div class="playlist-queue-meta">
+          <strong>${escapeHtml(song.name)}</strong>
+          <span class="muted small">Added by ${escapeHtml(song.addedBy || 'Player')} • ${song.kind === 'spotify' ? 'Spotify' : 'Audio'}</span>
+        </div>
+      `;
+      if (canRemove) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn btn-xs btn-danger';
+        rmBtn.textContent = '×';
+        rmBtn.title = 'Remove from room playlist';
+        rmBtn.addEventListener('click', () => {
+          if (state.mp.ws && state.mp.ws.readyState === 1) {
+            state.mp.ws.send(JSON.stringify({ type: 'remove_playlist_song', songId: song.id }));
+          }
+        });
+        row.appendChild(rmBtn);
+      }
+      listEl.appendChild(row);
+    });
+  }
+
+  async function playMatchPlaylistIndex(index) {
+    const queue = state.activeMatchPlaylist || [];
+    if (!queue.length) return;
+    const safeIdx = ((index % queue.length) + queue.length) % queue.length;
+    state.activeMatchPlaylistIndex = safeIdx;
+    const song = queue[safeIdx];
+    if (!song) return;
+
+    if (song.kind === 'spotify' && song.embedUrl && window.GoguSpotify && typeof window.GoguSpotify.playSpotifyItem === 'function') {
+      window.GoguSpotify.playSpotifyItem({
+        type: 'track',
+        id: song.id,
+        uri: song.spotifyUri || song.embedUrl,
+        embedUrl: song.embedUrl,
+        name: song.name,
+        subtitle: `Queue ${safeIdx + 1}/${queue.length}`,
+      });
+      if (state.currentView === 'table') {
+        window.GoguSpotify.dockCollapsed = true;
+        window.GoguSpotify.renderDock();
+      }
+      return;
+    }
+
+    let dataUrl = song.dataUrl || state.playlistAudioCache[song.id] || null;
+    if (!dataUrl && song.trackId) {
+      dataUrl = await Storage.get('music', song.trackId);
+    }
+    if (dataUrl) {
+      setAudioSource({
+        id: song.id,
+        name: `[${safeIdx + 1}/${queue.length}] ${song.name}`,
+        ownerName: song.addedBy || 'Playlist',
+        isPeer: Boolean(song.addedBySeat !== undefined && song.addedBySeat !== state.mp.yourSeat),
+        dataUrl,
+      }, true);
+      return;
+    }
+    if (state.mode === 'multiplayer' && state.mp.ws && state.mp.ws.readyState === 1) {
+      state.mp.ws.send(JSON.stringify({ type: 'request_playlist_song', songId: song.id }));
+    }
+  }
+
+  function startMatchPlaylistPlayback(queue) {
+    const list = Array.isArray(queue) ? queue.slice(0, MAX_MATCH_PLAYLIST_SONGS) : [];
+    state.activeMatchPlaylist = list;
+    state.activeMatchPlaylistIndex = -1;
+    const audio = document.getElementById('gogu-music-audio');
+    if (audio) audio.loop = list.length <= 1;
+    if (list.length > 0) {
+      playMatchPlaylistIndex(0);
+    }
+  }
+
   function leaveCurrentMatch() {
     closeTableMenuDropdown();
+    clearMatchRulesIntro();
     clearTurnTimer();
     clearSoloTimer();
     document.getElementById('winner-modal')?.classList.add('hidden');
@@ -249,14 +701,19 @@
     document.querySelectorAll('.view').forEach((v) => {
       v.classList.toggle('active', v.id === `view-${viewId}`);
     });
-    if (viewId !== 'table' && state.mode === 'solo') clearTurnTimer();
+    if (viewId !== 'table') {
+      clearMatchRulesIntro();
+      if (state.mode === 'solo') clearTurnTimer();
+    }
     if (viewId === 'table' && window.GoguSpotify && window.GoguSpotify.state && window.GoguSpotify.state.activeEmbed && !window.GoguSpotify.dockCollapsed) {
       window.GoguSpotify.dockCollapsed = true;
       window.GoguSpotify.renderDock();
     }
     if (viewId === 'menu') renderStartMenuUi();
+    else if (viewId === 'solo-setup') renderSoloSetupUi();
+    else if (viewId === 'mp-waiting') renderLobbyUi();
     else if (viewId === 'table' && state.publicView) { updateTableMenuUi(); renderTable(); }
-    else if (viewId === 'multiplayer') { refreshHostNetworkInfo(false); startWatchingPublicLobbies(); refreshPublicLobbies(false); renderRejoinableLobbiesUi(); refreshRejoinableLobbiesStatus(); }
+    else if (viewId === 'multiplayer') { refreshHostNetworkInfo(false); startWatchingPublicLobbies(); refreshPublicLobbies(false); renderRejoinableLobbiesUi(); refreshRejoinableLobbiesStatus(); renderLobbyUi(); }
     else if (viewId === 'rules') renderRulesUi();
     else if (viewId === 'leaderboard') refreshLeaderboardAndHistory();
     else if (viewId === 'google') { if (Notifs) Notifs.clearBadges(); renderGoogleView(); }
@@ -371,10 +828,10 @@
         : `Tap to sign in with Google • ${state.activeTheme.name}`;
     }
     if (rulesPill) rulesPill.textContent = `Rules: ${detectRulePresetName(state.prefs.rules)}`;
-    if (resumeBtn) {
-      const canResume = Boolean(state.hasActiveMatch && state.publicView && state.publicView.phase === 'playing');
-      resumeBtn.classList.toggle('hidden', !canResume);
-    }
+    const canResume = Boolean(state.hasActiveMatch && state.publicView && state.publicView.phase === 'playing');
+    if (resumeBtn) resumeBtn.classList.toggle('hidden', !canResume);
+    const resumeStrip = document.getElementById('menu-resume-strip');
+    if (resumeStrip) resumeStrip.classList.toggle('hidden', !canResume);
 
     document.querySelectorAll('[data-solo-count]').forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.soloCount) === state.soloPlayerCount);
@@ -388,6 +845,7 @@
     if (mpMaxSel) mpMaxSel.value = String(state.mpPlayerCount);
     const mpBotChk = document.getElementById('chk-mp-bot-fill');
     if (mpBotChk) mpBotChk.checked = state.mpFillWithBots;
+    if (state.currentView === 'solo-setup') renderSoloSetupUi();
   }
 
   function renderRulesUi() {
@@ -953,6 +1411,7 @@
   }
 
   function renderMyMusicList() {
+    renderPlaylistTrackSelects();
     const list = document.getElementById('my-music-list');
     const count = document.getElementById('my-music-count');
     if (!list || !count) return;
@@ -1422,6 +1881,7 @@
 
   function syncTurnTimer(view, hasPlayableCard) {
     const TURN_MS = 10000;
+    if (state.rulesIntro && state.rulesIntro.active) { clearTurnTimer(); return; }
     if (!view || view.phase !== 'playing') { clearTurnTimer(); return; }
     const curPlayer = view.players && view.players[view.currentPlayer];
     if (!curPlayer || curPlayer.isBot) { clearTurnTimer(); return; }
@@ -1520,13 +1980,31 @@
     state.publicView = Engine.getPublicStateForPlayer(state.soloGame, 0);
     document.getElementById('match-mode-badge').textContent = `Solo (${count}P)`;
     document.getElementById('winner-modal').classList.add('hidden');
-    if (openTable) switchView('table');
-    else { renderTable(); renderStartMenuUi(); }
-    scheduleSoloBots();
+    if (openTable) {
+      switchView('table');
+      if (state.soloPlaylist && state.soloPlaylist.length > 0) {
+        startMatchPlaylistPlayback(state.soloPlaylist);
+      }
+      startMatchRulesIntro({
+        rules,
+        playerCount: count,
+        durationMs: 10000,
+        key: `solo-${Date.now()}`,
+        onComplete: () => {
+          if (state.mode !== 'solo' || !state.soloGame || state.currentView !== 'table') return;
+          renderTable();
+          scheduleSoloBots();
+        },
+      });
+    } else {
+      renderTable();
+      renderStartMenuUi();
+    }
   }
 
   function scheduleSoloBots() {
     if (state.soloBotTimer) { clearTimeout(state.soloBotTimer); state.soloBotTimer = null; }
+    if (state.rulesIntro && state.rulesIntro.active) return;
     if (state.mode !== 'solo' || !state.soloGame) return;
     if (state.soloGame.phase === 'round_over') { scheduleSoloNextRound(); return; }
     if (state.soloGame.phase !== 'playing') return;
@@ -1552,6 +2030,7 @@
   }
 
   function attemptPlayCard(card, sourceButtonEl) {
+    if (state.rulesIntro && state.rulesIntro.active) return;
     const view = state.publicView;
     if (!view || view.phase !== 'playing') return;
     const isMyTurn = view.currentPlayer === view.viewerIndex;
@@ -1615,6 +2094,7 @@
   }
 
   function handleDrawAction() {
+    if (state.rulesIntro && state.rulesIntro.active) return;
     const view = state.publicView;
     if (!view || view.phase !== 'playing' || view.currentPlayer !== view.viewerIndex || view.drawnPlayableCardId) return;
     if (state.mode === 'multiplayer' && state.mp.ws) {
@@ -1978,7 +2458,8 @@
     const prevSnap = state.prevTableSnap;
     const myTheme = state.activeTheme;
 
-    document.getElementById('table-rules-chip').textContent = `Rules: ${detectRulePresetName(view.rules || state.prefs.rules)}`;
+    const tableRulesChip = document.getElementById('table-rules-chip');
+    if (tableRulesChip) tableRulesChip.textContent = `Rules: ${detectRulePresetName(view.rules || state.prefs.rules)}`;
     const stackBanner = document.getElementById('draw-stack-banner');
     const stackCount = view.pendingDrawCount || 0;
     stackBanner.classList.toggle('hidden', stackCount <= 0);
@@ -2008,8 +2489,10 @@
     const activeHex = view.activeColor === 'cobalt' ? C.COLOR_META.cobalt.hex : ((myTheme.palette && myTheme.palette[view.activeColor]) || C.COLOR_META[view.activeColor].hex);
     document.getElementById('direction-ring').style.borderColor = activeHex;
     document.getElementById('direction-label').textContent = view.direction === 1 ? '↻ Clockwise' : '↺ Counter-Clockwise';
-    if (view.phase === 'playing' && view.currentPlayer === meIdx) triggerYourTurnSweep(view);
-    else if (view.phase === 'round_over') triggerRoundOverSweep(view);
+    if (!state.rulesIntro.active) {
+      if (view.phase === 'playing' && view.currentPlayer === meIdx) triggerYourTurnSweep(view);
+      else if (view.phase === 'round_over') triggerRoundOverSweep(view);
+    }
 
     const drawStack = document.getElementById('draw-pile-stack');
     drawStack.innerHTML = '';
@@ -2202,9 +2685,11 @@
         if (msg.yourReconnectToken) state.mp.reconnectToken = msg.yourReconnectToken;
         state.mp.hostSeat = msg.hostSeat;
         state.mp.maxPlayers = msg.maxPlayers || 4;
-        state.mp.fillWithBots = msg.fillWithBots !== false;
+        state.mp.fillWithBots = Boolean(msg.fillWithBots === true);
         if (msg.rules) state.mp.rules = Engine.normalizeRules(msg.rules);
         state.mp.seats = msg.seats;
+        if (Array.isArray(msg.playlist)) state.mp.playlist = msg.playlist.slice(0, MAX_MATCH_PLAYLIST_SONGS);
+        if (Array.isArray(msg.slotBots)) state.mp.slotBots = msg.slotBots.slice(0, 4);
         state.mp.playAgainVotes = msg.playAgainVotes || [];
         state.mp.humanCount = msg.humanCount || 1;
         state.mpPlayerCount = state.mp.maxPlayers;
@@ -2223,15 +2708,28 @@
         if (firstJoin && Array.isArray(msg.chatHistory)) { state.chatMessages = msg.chatHistory.slice(); renderChatMessages(); }
         syncPeerThemesFromIndex(msg.seatThemeIndex || []);
         syncPeerMusicFromIndex(msg.seatMusicIndex || [], msg.activeMusicSeat);
+        renderLobbyUi();
         renderPublicLobbiesUi();
         renderStartMenuUi();
+        if (firstJoin && !msg.spectatorOnly && (msg.status === 'lobby' || !msg.status)) {
+          switchView('mp-waiting');
+        }
         if (state.publicView && state.publicView.phase === 'finished') renderWinnerModalControls();
+        return;
+      }
+      if (msg.type === 'playlist_song_data' && msg.songId && msg.dataUrl) {
+        state.playlistAudioCache[msg.songId] = msg.dataUrl;
+        const cur = state.activeMatchPlaylist && state.activeMatchPlaylist[state.activeMatchPlaylistIndex];
+        if (cur && cur.id === msg.songId) {
+          playMatchPlaylistIndex(state.activeMatchPlaylistIndex);
+        }
         return;
       }
       if (msg.type === 'seat_theme_data') return handleDownloadedSeatTheme(msg);
       if (msg.type === 'seat_music_data') return handleDownloadedSeatMusic(msg);
       if (msg.type === 'chat_message' && msg.message) return pushChatMessageLocal(msg.message);
       if (msg.type === 'game_state') {
+        const wasOnTable = state.currentView === 'table' && state.mode === 'multiplayer';
         clearSoloTimer();
         state.mode = 'multiplayer';
         state.hasActiveMatch = true;
@@ -2249,6 +2747,22 @@
           ? `👁️ Spectating Lobby: ${msg.roomCode}`
           : `${msg.state.players.length}P Lobby: ${msg.roomCode}`;
         switchView('table');
+        if (!wasOnTable && state.prefs.allowSharedContent && state.mp.playlist && state.mp.playlist.length > 0) {
+          startMatchPlaylistPlayback(state.mp.playlist);
+        }
+        if (typeof msg.state.rulesIntroRemainingMs === 'number' && msg.state.rulesIntroRemainingMs > 250) {
+          startMatchRulesIntro({
+            rules: msg.state.rules || state.mp.rules,
+            playerCount: msg.state.players.length,
+            durationMs: msg.state.rulesIntroRemainingMs,
+            key: `mp-${msg.roomCode}-${msg.state.roundNumber || 1}-${msg.state.turnNumber}`,
+            onComplete: () => {
+              if (state.currentView === 'table' && state.publicView) renderTable();
+            },
+          });
+        } else if (state.rulesIntro.active) {
+          clearMatchRulesIntro();
+        }
         renderTable();
         checkVictoryHooks();
       }
@@ -2450,7 +2964,7 @@
     const leftUrl = state.mp.serverUrl;
     if (leftCode && leftUrl) markRejoinableLobbyLeft(leftCode, leftUrl);
     if (state.mp.ws) { try { state.mp.ws.close(); } catch (_) {} state.mp.ws = null; }
-    state.mp.roomCode = null; state.mp.yourSeat = null; state.mp.seats = []; state.mp.playAgainVotes = [];
+    state.mp.roomCode = null; state.mp.yourSeat = null; state.mp.seats = []; state.mp.playAgainVotes = []; state.mp.playlist = []; state.mp.slotBots = [false, false, false, false];
     state.seatThemes = [null, null, null, null];
     clearTurnTimer();
     renderLobbyUi();
@@ -2700,18 +3214,68 @@
     if (shareBtn) shareBtn.disabled = false;
     renderHostIpCard();
 
+    const returnWaitBtn = document.getElementById('btn-mp-return-waiting');
+    if (returnWaitBtn) returnWaitBtn.classList.toggle('hidden', !state.mp.roomCode);
+    const waitTitle = document.getElementById('mp-waiting-title');
+    if (waitTitle) waitTitle.textContent = state.mp.lobbyName || (state.mp.roomCode ? `Room ${state.mp.roomCode}` : 'Multiplayer Waiting Room');
+    const leaderTag = document.getElementById('mp-rules-leader-tag');
+    if (leaderTag) leaderTag.textContent = isHost ? 'You are Room Leader' : 'Room Leader Only';
+
     seatsWrap.innerHTML = '';
     for (const s of state.mp.seats) {
       const div = document.createElement('div');
-      div.className = `lobby-seat ${s.occupied ? 'human' : ''}`;
-      div.innerHTML = `
-        <div class="lobby-seat-top">
-          <span class="score-row-left"><span class="avatar-sm">${Media.renderAvatarHtml(s.name, getAvatarForSeat(s.seat))}</span><span>Seat ${s.seat + 1}: ${escapeHtml(s.name)}${s.seat === state.mp.yourSeat ? ' (You)' : ''}</span></span>
-          <span class="muted small" style="margin:0;">${s.isHost ? 'HOST' : (s.occupied ? 'HUMAN' : 'AI BOT')}</span>
-        </div>
+      const isOpenSlot = !s.occupied && !s.isBot;
+      const isBotSlot = !s.occupied && s.isBot;
+      div.className = `lobby-seat ${s.occupied ? 'human' : (isBotSlot ? 'bot-slot' : 'open-slot')}`;
+      const top = document.createElement('div');
+      top.className = 'lobby-seat-top';
+      const themeTag = s.themeMeta && s.themeMeta.name ? ` • 🎨 ${escapeHtml(s.themeMeta.name)}` : '';
+      const roleLabel = s.isHost ? '👑 ROOM LEADER' : (s.occupied ? 'HUMAN' : (isBotSlot ? '🤖 CPU BOT' : 'OPEN SLOT'));
+      top.innerHTML = `
+        <span class="score-row-left">
+          <span class="avatar-sm">${s.occupied ? Media.renderAvatarHtml(s.name, getAvatarForSeat(s.seat)) : (isBotSlot ? '🤖' : '+')}</span>
+          <span>Seat ${s.seat + 1}: <strong>${escapeHtml(s.occupied ? s.name : (isBotSlot ? s.name : 'Open Slot — Waiting...'))}</strong>${s.seat === state.mp.yourSeat ? ' (You)' : ''}${themeTag}</span>
+        </span>
+        <span class="muted small" style="margin:0;">${roleLabel}</span>
       `;
+      div.appendChild(top);
+
+      if (isHost && !s.occupied) {
+        const slotBtns = document.createElement('div');
+        slotBtns.className = 'btn-row';
+        slotBtns.style.justifyContent = 'flex-end';
+        slotBtns.style.marginTop = '6px';
+        const toggleBotBtn = document.createElement('button');
+        toggleBotBtn.type = 'button';
+        toggleBotBtn.className = isOpenSlot ? 'btn btn-xs btn-primary' : 'btn btn-xs btn-secondary';
+        toggleBotBtn.textContent = isOpenSlot ? '🤖 Replace with Bot' : '↺ Re-open Slot';
+        toggleBotBtn.addEventListener('click', () => {
+          if (state.mp.ws && state.mp.ws.readyState === 1) {
+            state.mp.ws.send(JSON.stringify({ type: 'set_slot_bot', targetSeat: s.seat, isBot: isOpenSlot }));
+          }
+        });
+        slotBtns.appendChild(toggleBotBtn);
+        div.appendChild(slotBtns);
+      }
       seatsWrap.appendChild(div);
     }
+
+    renderWaitingThemePickers();
+    renderWaitingRoomRulesEditor(
+      'mp-waiting-rules-editor',
+      'mp-rules-preset-badge',
+      state.mp.rules || state.prefs.rules,
+      isHost,
+      (nextRules) => {
+        if (!isHost || !state.mp.ws || state.mp.ws.readyState !== 1) return;
+        const clean = Engine.normalizeRules(nextRules);
+        state.mp.rules = clean;
+        state.mp.ws.send(JSON.stringify({ type: 'set_room_options', rules: clean }));
+        renderLobbyUi();
+      }
+    );
+    renderPlaylistTrackSelects();
+    renderMpPlaylistUi();
   }
 
   function getActiveShareableMusicPayload() {
@@ -2993,22 +3557,111 @@
     document.getElementById('menu-profile-chip').addEventListener('click', () => switchView('google'));
     document.getElementById('google-pill').addEventListener('click', () => switchView('google'));
 
-    // Start Menu & 2-4 Player Pickers
-    document.querySelectorAll('[data-solo-count]').forEach((btn) => btn.addEventListener('click', () => { state.soloPlayerCount = Engine.clampPlayerCount(Number(btn.dataset.soloCount)); renderStartMenuUi(); }));
+    // Main Menu, Solo Setup, Multiplayer Waiting Room & Playlist Controls
+    document.getElementById('btn-open-solo-setup')?.addEventListener('click', () => switchView('solo-setup'));
+    document.getElementById('btn-open-multiplayer-hub')?.addEventListener('click', () => switchView('multiplayer'));
+    document.getElementById('btn-solo-setup-back')?.addEventListener('click', () => switchView('menu'));
+    document.getElementById('btn-solo-open-rules')?.addEventListener('click', () => switchView('rules'));
+    document.getElementById('btn-mp-hub-back')?.addEventListener('click', () => switchView('menu'));
+    document.getElementById('btn-mp-return-waiting')?.addEventListener('click', () => switchView('mp-waiting'));
+    document.getElementById('btn-waiting-open-rules')?.addEventListener('click', () => switchView('rules'));
+
+    // Solo Playlist Queue (Max 10 Songs)
+    document.getElementById('btn-solo-playlist-add')?.addEventListener('click', async () => {
+      if ((state.soloPlaylist || []).length >= MAX_MATCH_PLAYLIST_SONGS) return showToast(`Maximum ${MAX_MATCH_PLAYLIST_SONGS} songs per match!`);
+      const sel = document.getElementById('solo-playlist-track-select');
+      const trackId = sel && sel.value;
+      const track = (state.myMusicTracks || []).find((t) => t.id === trackId);
+      if (!track) return showToast('Upload a song first using + Upload Song.');
+      state.soloPlaylist.push({ id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, trackId: track.id, name: track.name, kind: 'audio' });
+      await persistSoloPlaylist();
+      showToast(`Added "${track.name}" to Solo playlist (${state.soloPlaylist.length}/${MAX_MATCH_PLAYLIST_SONGS})!`);
+    });
+    document.getElementById('input-solo-playlist-upload')?.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      if ((state.soloPlaylist || []).length >= MAX_MATCH_PLAYLIST_SONGS) return showToast(`Maximum ${MAX_MATCH_PLAYLIST_SONGS} songs per match!`);
+      await uploadCustomMusicFile(f);
+      const newest = state.myMusicTracks && state.myMusicTracks[0];
+      if (newest) {
+        state.soloPlaylist.push({ id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, trackId: newest.id, name: newest.name, kind: 'audio' });
+        await persistSoloPlaylist();
+        renderPlaylistTrackSelects();
+      }
+    });
+    document.getElementById('btn-solo-playlist-add-spotify')?.addEventListener('click', async () => {
+      if ((state.soloPlaylist || []).length >= MAX_MATCH_PLAYLIST_SONGS) return showToast(`Maximum ${MAX_MATCH_PLAYLIST_SONGS} songs per match!`);
+      const inp = document.getElementById('input-solo-playlist-spotify');
+      const parsed = parseSpotifyLinkQuick(inp && inp.value);
+      if (!parsed) return showToast('Paste a valid Spotify track or playlist link (open.spotify.com/...).');
+      state.soloPlaylist.push({ id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: `Spotify ${parsed.type.toUpperCase()}`, kind: 'spotify', spotifyUri: parsed.uri, embedUrl: parsed.embedUrl });
+      if (inp) inp.value = '';
+      await persistSoloPlaylist();
+      showToast(`Added Spotify item to Solo playlist (${state.soloPlaylist.length}/${MAX_MATCH_PLAYLIST_SONGS})!`);
+    });
+    document.getElementById('btn-solo-playlist-clear')?.addEventListener('click', async () => {
+      state.soloPlaylist = [];
+      await persistSoloPlaylist();
+      showToast('Cleared Solo match playlist.');
+    });
+
+    // Multiplayer Waiting Room Shared Playlist Queue (Max 10 Songs)
+    document.getElementById('btn-mp-playlist-add')?.addEventListener('click', async () => {
+      if (!state.mp.ws || state.mp.ws.readyState !== 1) return showToast('Join or open a room first.');
+      if ((state.mp.playlist || []).length >= MAX_MATCH_PLAYLIST_SONGS) return showToast(`Match playlist is full (max ${MAX_MATCH_PLAYLIST_SONGS} songs)!`);
+      const sel = document.getElementById('mp-playlist-track-select');
+      const trackId = sel && sel.value;
+      const track = (state.myMusicTracks || []).find((t) => t.id === trackId);
+      if (!track) return showToast('Upload a song first using + Upload Song to Room.');
+      const dataUrl = await Storage.get('music', track.id);
+      if (!dataUrl) return showToast('Could not read audio track.');
+      state.mp.ws.send(JSON.stringify({ type: 'add_playlist_song', song: { kind: 'audio', name: track.name, dataUrl } }));
+      showToast(`Added "${track.name}" to room match playlist!`);
+    });
+    document.getElementById('input-mp-playlist-upload')?.addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      if (!state.mp.ws || state.mp.ws.readyState !== 1) return showToast('Join or open a room first.');
+      if ((state.mp.playlist || []).length >= MAX_MATCH_PLAYLIST_SONGS) return showToast(`Match playlist is full (max ${MAX_MATCH_PLAYLIST_SONGS} songs)!`);
+      try {
+        const { name, dataUrl } = await Media.readAudioFile(f);
+        state.mp.ws.send(JSON.stringify({ type: 'add_playlist_song', song: { kind: 'audio', name, dataUrl } }));
+        showToast(`Added "${name}" to room match playlist!`);
+      } catch (err) {
+        showToast(err.message || 'Could not upload song.');
+      }
+    });
+    document.getElementById('btn-mp-playlist-add-spotify')?.addEventListener('click', () => {
+      if (!state.mp.ws || state.mp.ws.readyState !== 1) return showToast('Join or open a room first.');
+      if ((state.mp.playlist || []).length >= MAX_MATCH_PLAYLIST_SONGS) return showToast(`Match playlist is full (max ${MAX_MATCH_PLAYLIST_SONGS} songs)!`);
+      const inp = document.getElementById('input-mp-playlist-spotify');
+      const parsed = parseSpotifyLinkQuick(inp && inp.value);
+      if (!parsed) return showToast('Paste a valid Spotify track or playlist link (open.spotify.com/...).');
+      state.mp.ws.send(JSON.stringify({ type: 'add_playlist_song', song: { kind: 'spotify', name: `Spotify ${parsed.type.toUpperCase()}`, spotifyUri: parsed.uri, embedUrl: parsed.embedUrl } }));
+      if (inp) inp.value = '';
+      showToast('Added Spotify pick to room match playlist!');
+    });
+
+    // Auto-advance queued match playlist songs when audio track finishes
+    const musicAudioEl = document.getElementById('gogu-music-audio');
+    if (musicAudioEl) {
+      musicAudioEl.addEventListener('ended', () => {
+        if (state.activeMatchPlaylist && state.activeMatchPlaylist.length > 1) {
+          playMatchPlaylistIndex(state.activeMatchPlaylistIndex + 1);
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-solo-count]').forEach((btn) => btn.addEventListener('click', () => { state.soloPlayerCount = Engine.clampPlayerCount(Number(btn.dataset.soloCount)); renderStartMenuUi(); renderSoloSetupUi(); }));
     document.querySelectorAll('[data-mp-count]').forEach((btn) => btn.addEventListener('click', () => { state.mpPlayerCount = Engine.clampPlayerCount(Number(btn.dataset.mpCount)); renderStartMenuUi(); }));
-    document.getElementById('chk-menu-bot-fill').addEventListener('change', (e) => { state.mpFillWithBots = e.target.checked; renderStartMenuUi(); });
+    document.getElementById('chk-menu-bot-fill')?.addEventListener('change', (e) => { state.mpFillWithBots = e.target.checked; renderStartMenuUi(); });
     document.getElementById('mp-max-players').addEventListener('change', (e) => { state.mpPlayerCount = Engine.clampPlayerCount(Number(e.target.value)); renderStartMenuUi(); });
     document.getElementById('chk-mp-bot-fill').addEventListener('change', (e) => { state.mpFillWithBots = e.target.checked; renderStartMenuUi(); });
     document.getElementById('btn-menu-start-solo').addEventListener('click', () => startSoloMatch(false, true));
     document.getElementById('btn-menu-spectate-solo')?.addEventListener('click', () => startSoloSpectate());
-    document.getElementById('btn-menu-resume').addEventListener('click', () => switchView('table'));
-    document.querySelectorAll('[data-menu-panel]').forEach((tabBtn) => {
-      tabBtn.addEventListener('click', () => {
-        const panel = tabBtn.dataset.menuPanel;
-        document.querySelectorAll('[data-menu-panel]').forEach((b) => b.classList.toggle('active', b.dataset.menuPanel === panel));
-        document.querySelectorAll('[data-menu-section]').forEach((sec) => sec.classList.toggle('active', sec.dataset.menuSection === panel));
-      });
-    });
+    document.getElementById('btn-menu-resume')?.addEventListener('click', () => switchView('table'));
     document.getElementById('btn-table-menu-toggle')?.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleTableMenuDropdown();
@@ -3021,9 +3674,9 @@
     });
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTableMenuDropdown(); });
     document.getElementById('btn-menu-host-open-lobby')?.addEventListener('click', () => { switchView('multiplayer'); hostRoom(true); });
-    document.getElementById('btn-menu-host-lobby').addEventListener('click', () => { switchView('multiplayer'); hostRoom(false); });
+    document.getElementById('btn-menu-host-lobby')?.addEventListener('click', () => { switchView('multiplayer'); hostRoom(false); });
     document.getElementById('btn-menu-browse-open')?.addEventListener('click', () => { switchView('multiplayer'); document.getElementById('public-lobbies-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    document.getElementById('btn-menu-join-lobby').addEventListener('click', () => { switchView('multiplayer'); document.getElementById('mp-room-code').focus(); });
+    document.getElementById('btn-menu-join-lobby')?.addEventListener('click', () => { switchView('multiplayer'); document.getElementById('mp-room-code').focus(); });
     document.getElementById('btn-menu-rejoin-lobbies')?.addEventListener('click', () => { switchView('multiplayer'); document.getElementById('rejoinable-lobbies-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
     document.getElementById('btn-menu-quick-rejoin')?.addEventListener('click', () => { const e = getBestRejoinableEntry(); if (e) rejoinSavedLobby(e); });
     document.getElementById('btn-leave-online-table')?.addEventListener('click', () => { disconnectMultiplayer(false); switchView('multiplayer'); refreshRejoinableLobbiesStatus(); });
@@ -3174,15 +3827,15 @@
       if (Number.isFinite(val)) updateRules({ ...state.prefs.rules, roundDamage: val });
     });
     document.getElementById('btn-rules-reset').addEventListener('click', async () => { await updateRules({ ...C.DEFAULT_RULES }); showToast('Reset to Classic Gogu rules!'); });
-    document.getElementById('btn-rules-play-now').addEventListener('click', () => startSoloMatch(false, true));
-    document.getElementById('table-rules-chip').addEventListener('click', () => switchView('rules'));
+    document.getElementById('btn-rules-play-now').addEventListener('click', () => switchView('solo-setup'));
+    document.getElementById('table-rules-chip')?.addEventListener('click', () => switchView('rules'));
     document.getElementById('btn-cancel-swap').addEventListener('click', () => { state.pendingSwapCardId = null; document.getElementById('swap-modal').classList.add('hidden'); });
     document.getElementById('btn-lb-all').addEventListener('click', () => { state.leaderboardHumansOnly = false; refreshLeaderboardAndHistory(); });
     document.getElementById('btn-lb-humans').addEventListener('click', () => { state.leaderboardHumansOnly = true; refreshLeaderboardAndHistory(); });
     document.getElementById('btn-clear-history').addEventListener('click', async () => { await Storage.set('kv', 'match_history_v1', []); await refreshLeaderboardAndHistory(); showToast('Cleared match history.'); });
 
     document.getElementById('btn-open-studio-quick')?.addEventListener('click', () => switchView('themes'));
-    document.getElementById('btn-apply-and-play').addEventListener('click', () => switchView('table'));
+    document.getElementById('btn-apply-and-play').addEventListener('click', () => switchView('menu'));
     document.getElementById('btn-new-solo')?.addEventListener('click', () => startSoloMatch(false, true));
     document.getElementById('draw-pile-btn').addEventListener('click', handleDrawAction);
     document.getElementById('btn-pass-draw').addEventListener('click', handlePassAction);
@@ -3262,13 +3915,20 @@
       showToast('Refreshed LAN & Public IP addresses!');
     });
     document.getElementById('btn-regen-code').addEventListener('click', () => { if (state.mp.ws) state.mp.ws.send(JSON.stringify({ type: 'regenerate_code' })); });
-    document.getElementById('btn-leave-room').addEventListener('click', () => { disconnectMultiplayer(false); refreshRejoinableLobbiesStatus(); });
+    document.getElementById('btn-leave-room').addEventListener('click', () => { disconnectMultiplayer(false); refreshRejoinableLobbiesStatus(); switchView('multiplayer'); });
     document.getElementById('btn-start-mp-match').addEventListener('click', () => { if (state.mp.ws) state.mp.ws.send(JSON.stringify({ type: 'start_game' })); });
     document.getElementById('btn-sync-my-theme').addEventListener('click', () => { pushMyThemeToRoom(); showToast('Re-synced your theme!'); });
     document.getElementById('btn-share-my-music-lobby').addEventListener('click', () => { pushMyMusicToRoom(); showToast('Shared active music!'); });
 
     studioController = new Renderer.ThemeStudioController({
-      onThemeChange: (theme) => { state.activeTheme = theme; pushMyThemeToRoom(); renderTable(); renderLobbyUi(); renderStartMenuUi(); },
+      onThemeChange: (theme) => {
+        if (state.currentView === 'table') return;
+        state.activeTheme = theme;
+        pushMyThemeToRoom();
+        renderLobbyUi();
+        renderStartMenuUi();
+        renderWaitingThemePickers();
+      },
       onToast: showToast,
       onAchievement: unlockBadge,
     });
@@ -3292,11 +3952,12 @@
     renderMenuRejoinBanner();
     await refreshDownloadedThemesList();
     await loadMyMusicTracks();
+    await loadSoloPlaylist();
     await refreshLeaderboardAndHistory();
     await studioController.init();
     effectsMenuController.init();
     renderRulesUi();
-    startSoloMatch(false, false);
+    renderSoloSetupUi();
 
     // If friend opened a Web Invite Link (?join=ROOMCODE), jump straight to Multiplayer Lobby pre-filled!
     const urlParams = new URLSearchParams(window.location.search || '');
