@@ -5,6 +5,7 @@
   const Themes = root.GoguThemes;
 
   const CLOUD_URL = 'firebase://gogu-bde91';
+  const MAX_PLAYLIST_SONGS = 10;
 
   function isFirebaseUrl(url) {
     return /^firebase:\/\//i.test(String(url || '').trim());
@@ -129,6 +130,7 @@
         if (this.room.botTimer) clearTimeout(this.room.botTimer);
         if (this.room.turnTimer) clearTimeout(this.room.turnTimer);
         if (this.room.nextRoundTimer) clearTimeout(this.room.nextRoundTimer);
+        if (this.room.rulesIntroTimer) clearTimeout(this.room.rulesIntroTimer);
       }
 
       if (this.db && this.api && this.roomCode && this.yourSeat !== null) {
@@ -162,6 +164,24 @@
       }
       if (msg.type === 'join_room' || msg.type === 'rejoin_room') {
         await this._guestJoinOrRejoin(msg);
+        return;
+      }
+      if (msg.type === 'spectate_room') {
+        await this._guestSpectateRoom(msg);
+        return;
+      }
+      if (msg.type === 'request_playlist_song' && msg.songId && this.roomCode) {
+        if (this.isHost && this.room && this.room.playlistAudio && this.room.playlistAudio[msg.songId]) {
+          this._emitMsg({ type: 'playlist_song_data', songId: msg.songId, dataUrl: this.room.playlistAudio[msg.songId] });
+          return;
+        }
+        try {
+          const snap = await this.api.get(this.api.ref(this.db, `rooms/${this.roomCode}/playlistAudio/${msg.songId}`));
+          const val = snap.val();
+          if (val && val.dataUrl) {
+            this._emitMsg({ type: 'playlist_song_data', songId: msg.songId, dataUrl: val.dataUrl });
+          }
+        } catch (_) {}
         return;
       }
 
@@ -235,7 +255,7 @@
 
       const name = String(msg.name || 'Host').trim().slice(0, 24) || 'Host';
       const maxPlayers = Engine.clampPlayerCount(msg.maxPlayers !== undefined ? msg.maxPlayers : 4);
-      const fillWithBots = msg.fillWithBots !== false;
+      const fillWithBots = Boolean(msg.fillWithBots === true);
       const isPublic = Boolean(msg.isPublic);
       const rawLobbyName = typeof msg.lobbyName === 'string' ? msg.lobbyName.trim().slice(0, 40) : '';
       const lobbyName = rawLobbyName || (isPublic ? `${name}'s Open Table` : `${name}'s Private Table`);
@@ -245,6 +265,10 @@
       this.isHost = true;
       this.roomCode = code;
       this.yourSeat = 0;
+      const initialSlotBots = [false, false, false, false];
+      if (fillWithBots) {
+        for (let i = 1; i < maxPlayers; i++) initialSlotBots[i] = true;
+      }
       this.room = {
         code,
         isPublic,
@@ -252,11 +276,14 @@
         hostSeat: 0,
         maxPlayers,
         fillWithBots,
+        slotBots: initialSlotBots,
         rules,
         seats: [null, null, null, null],
         disconnectedSeats: [null, null, null, null],
         seatThemes: [null, null, null, null],
         seatMusic: [null, null, null, null],
+        playlist: [],
+        playlistAudio: {},
         activeMusicSeat: null,
         chatHistory: [],
         chatSeq: 0,
@@ -268,6 +295,8 @@
         turnTimerKey: null,
         nextRoundTimer: null,
         nextRoundDeadlineMs: null,
+        rulesIntroTimer: null,
+        rulesIntroUntilMs: null,
       };
 
       this.room.seats[0] = {
@@ -295,7 +324,7 @@
       this._hostAttachListeners(code);
       if (this._pubHeartbeat) clearInterval(this._pubHeartbeat);
       this._pubHeartbeat = setInterval(() => {
-        if (!this._closed && this.isHost && this.room && this.room.isPublic && !this.room.game) {
+        if (!this._closed && this.isHost && this.room && this.room.isPublic && (!this.room.game || this.room.game.phase === 'playing' || this.room.game.phase === 'round_over')) {
           this._hostSyncPublicDirectory().catch(() => {});
         }
       }, 45000);
@@ -404,22 +433,29 @@
         sharedTheme: null,
         seatThemeIndex: r.seatThemes.map((t) => (t ? { hash: t.hash, name: t.name, imageCount: t.imageCount, sizeBytes: t.sizeBytes } : null)),
         seatMusicIndex: r.seatMusic.map((m) => (m ? { hash: m.hash, name: m.name, ownerName: m.ownerName, sizeBytes: m.sizeBytes } : null)),
+        playlist: (r.playlist || []).slice(0, MAX_PLAYLIST_SONGS),
+        maxPlaylistSongs: MAX_PLAYLIST_SONGS,
+        slotBots: (r.slotBots || [false, false, false, false]).slice(0, 4),
         activeMusicSeat: r.activeMusicSeat,
         playAgainVotes: Array.from(r.playAgainVotes),
         humanCount,
         chatHistory: r.chatHistory.slice(-40),
         disconnectedSeats: r.disconnectedSeats,
-        seats: r.seats.slice(0, r.maxPlayers).map((s, idx) => ({
-          seat: idx,
-          occupied: Boolean(s),
-          name: s ? s.name : (C.DEFAULT_BOT_NAMES[idx - 1] || `Bot ${idx}`),
-          avatar: s ? s.avatar : null,
-          cardEffect: s ? (s.cardEffect || 'none') : 'none',
-          isBot: !s,
-          isHost: idx === r.hostSeat,
-          themeMeta: r.seatThemes[idx] ? { hash: r.seatThemes[idx].hash, name: r.seatThemes[idx].name, imageCount: r.seatThemes[idx].imageCount, sizeBytes: r.seatThemes[idx].sizeBytes } : null,
-          musicMeta: r.seatMusic[idx] ? { hash: r.seatMusic[idx].hash, name: r.seatMusic[idx].name, sizeBytes: r.seatMusic[idx].sizeBytes } : null,
-        })),
+        seats: r.seats.slice(0, r.maxPlayers).map((s, idx) => {
+          const isBotSlot = !s && Boolean((r.slotBots && r.slotBots[idx]) || r.fillWithBots);
+          return {
+            seat: idx,
+            occupied: Boolean(s),
+            name: s ? s.name : (isBotSlot ? (C.DEFAULT_BOT_NAMES[idx - 1] || `Bot ${idx}`) : 'Open Slot'),
+            avatar: s ? s.avatar : null,
+            cardEffect: s ? (s.cardEffect || 'none') : 'none',
+            isBot: isBotSlot,
+            isOpenSlot: !s && !isBotSlot,
+            isHost: idx === r.hostSeat,
+            themeMeta: r.seatThemes[idx] ? { hash: r.seatThemes[idx].hash, name: r.seatThemes[idx].name, imageCount: r.seatThemes[idx].imageCount, sizeBytes: r.seatThemes[idx].sizeBytes } : null,
+            musicMeta: r.seatMusic[idx] ? { hash: r.seatMusic[idx].hash, name: r.seatMusic[idx].name, sizeBytes: r.seatMusic[idx].sizeBytes } : null,
+          };
+        }),
         updatedAt: Date.now(),
       };
     }
@@ -430,7 +466,9 @@
       const pubRef = this.api.ref(this.db, `public_lobbies/${r.code}`);
       const humanCount = r.seats.filter(Boolean).length;
       const status = r.game ? r.game.phase : 'lobby';
-      if (r.isPublic && status === 'lobby' && humanCount > 0 && humanCount < r.maxPlayers) {
+      const canListLobby = status === 'lobby' && humanCount > 0 && humanCount < r.maxPlayers;
+      const canListLiveSpectate = (status === 'playing' || status === 'round_over') && humanCount > 0;
+      if (r.isPublic && (canListLobby || canListLiveSpectate)) {
         const hostObj = r.seats[r.hostSeat] || r.seats.find(Boolean);
         const cleanRules = Engine.normalizeRules(r.rules);
         // Keep avatar lightweight for directory listing (skip huge custom photos > 28KB)
@@ -450,7 +488,7 @@
           roundDamage: cleanRules.roundDamage,
           startingHandSize: cleanRules.startingHandSize,
           rules: cleanRules,
-          status: 'lobby',
+          status,
           updatedAt: Date.now(),
         }));
         if (!this._pubOnDisconnectBound) {
@@ -479,15 +517,31 @@
       const nextRoundInMs = (g.phase === 'round_over' && this.room.nextRoundDeadlineMs)
         ? Math.max(0, this.room.nextRoundDeadlineMs - Date.now())
         : null;
+      const rulesIntroRemainingMs = (g.phase === 'playing' && this.room.rulesIntroUntilMs)
+        ? Math.max(0, this.room.rulesIntroUntilMs - Date.now())
+        : 0;
 
       const viewsMap = {};
-      for (let seat = 0; seat < g.players.length; seat++) {
-        const view = Engine.getPublicStateForPlayer(g, seat);
-        view.turnRemainingMs = turnRemainingMs;
+      for (let idx = 0; idx < g.players.length; idx++) {
+        const view = Engine.getPublicStateForPlayer(g, idx);
+        view.turnRemainingMs = rulesIntroRemainingMs > 0 ? null : turnRemainingMs;
         view.turnDurationMs = 10000;
         view.nextRoundInMs = nextRoundInMs;
-        viewsMap[seat] = { roomCode: this.room.code, state: view, seq: Date.now() };
+        view.rulesIntroRemainingMs = rulesIntroRemainingMs;
+        const targetSeat = typeof g.players[idx].roomSeat === 'number' ? g.players[idx].roomSeat : idx;
+        viewsMap[targetSeat] = { roomCode: this.room.code, state: view, seq: Date.now() };
       }
+      // Sanitized live spectator view (no private hands revealed)
+      const specView = Engine.getPublicStateForPlayer(g, 0);
+      if (Array.isArray(specView.players)) {
+        specView.players = specView.players.map((p) => ({ ...p, hand: [] }));
+      }
+      specView.isSpectatorView = true;
+      specView.turnRemainingMs = rulesIntroRemainingMs > 0 ? null : turnRemainingMs;
+      specView.turnDurationMs = 10000;
+      specView.nextRoundInMs = nextRoundInMs;
+      specView.rulesIntroRemainingMs = rulesIntroRemainingMs;
+      viewsMap.spectator = { roomCode: this.room.code, state: specView, seq: Date.now() };
       await this.api.set(this.api.ref(this.db, `rooms/${this.room.code}/views`), stripUndefined(viewsMap));
       if (viewsMap[this.yourSeat]) {
         this._emitMsg({ type: 'game_state', roomCode: this.room.code, state: viewsMap[this.yourSeat].state });
@@ -514,7 +568,7 @@
       if (r.game.phase === 'round_over') {
         this._hostClearTurnTimer();
         if (r.nextRoundTimer) return;
-        r.nextRoundDeadlineMs = Date.now() + 3500;
+        r.nextRoundDeadlineMs = Date.now() + 4200;
         r.nextRoundTimer = setTimeout(async () => {
           r.nextRoundTimer = null;
           r.nextRoundDeadlineMs = null;
@@ -525,13 +579,19 @@
             await this._hostSyncMeta();
             await this._hostSyncGameViews();
           }
-        }, 3500);
+        }, 4200);
         return;
       }
 
       if (r.game.phase !== 'playing') {
         this._hostClearTurnTimer();
         if (r.nextRoundTimer) { clearTimeout(r.nextRoundTimer); r.nextRoundTimer = null; r.nextRoundDeadlineMs = null; }
+        return;
+      }
+
+      // Pause bot moves and turn timer while the 10-second pre-match rules showcase is displayed
+      if (r.rulesIntroUntilMs && Date.now() < r.rulesIntroUntilMs) {
+        this._hostClearTurnTimer();
         return;
       }
 
@@ -576,7 +636,7 @@
         this._hostScheduleTurn();
         await this._hostSyncGameViews();
         if (r.game.phase === 'finished') await this._hostSyncMeta();
-      }, 850);
+      }, 1150);
     }
 
     async _replyToClient(clientId, payload) {
@@ -606,7 +666,10 @@
             await this._replyToClient(clientId, { ok: false, error: 'Match already in progress in that room.' });
             return;
           }
-          targetSeat = r.seats.slice(0, r.maxPlayers).findIndex((s) => s === null);
+          targetSeat = r.seats.slice(0, r.maxPlayers).findIndex((s, idx) => s === null && !(r.slotBots && r.slotBots[idx]));
+          if (targetSeat === -1) {
+            targetSeat = r.seats.slice(0, r.maxPlayers).findIndex((s) => s === null);
+          }
           if (targetSeat === -1) {
             await this._replyToClient(clientId, { ok: false, error: `Room is full (${r.maxPlayers}/${r.maxPlayers} players).` });
             return;
@@ -615,6 +678,7 @@
 
         const prev = r.disconnectedSeats[targetSeat];
         r.disconnectedSeats[targetSeat] = null;
+        if (r.slotBots) r.slotBots[targetSeat] = false;
         const name = String(payload.name || (prev && prev.originalName) || `Player ${targetSeat + 1}`).trim().slice(0, 24) || `Player ${targetSeat + 1}`;
         const reconnectToken = (prev && prev.reconnectToken) || tok || randomToken();
         r.seats[targetSeat] = {
@@ -671,7 +735,14 @@
         if (msg.maxPlayers !== undefined && (!r.game || r.game.phase !== 'playing')) {
           r.maxPlayers = Engine.clampPlayerCount(msg.maxPlayers);
         }
-        if (msg.fillWithBots !== undefined) r.fillWithBots = Boolean(msg.fillWithBots);
+        if (msg.fillWithBots !== undefined) {
+          r.fillWithBots = Boolean(msg.fillWithBots);
+          if (r.slotBots) {
+            for (let i = 0; i < r.maxPlayers; i++) {
+              if (!r.seats[i]) r.slotBots[i] = r.fillWithBots;
+            }
+          }
+        }
         if (msg.isPublic !== undefined) r.isPublic = Boolean(msg.isPublic);
         if (typeof msg.lobbyName === 'string' && msg.lobbyName.trim()) {
           r.lobbyName = msg.lobbyName.trim().slice(0, 40);
@@ -681,8 +752,88 @@
         return;
       }
 
-      if (msg.type === 'upload_theme') {
+      if (msg.type === 'set_slot_bot') {
+        if (seat !== r.hostSeat) return;
+        if (r.game && r.game.phase === 'playing') return;
+        const target = Number(msg.targetSeat);
+        if (!Number.isInteger(target) || target < 0 || target >= r.maxPlayers) return;
+        if (r.seats[target]) return; // Occupied by a human
+        if (!r.slotBots) r.slotBots = [false, false, false, false];
+        r.slotBots[target] = Boolean(msg.isBot);
+        if (!msg.isBot) r.fillWithBots = false;
+        await this._hostSyncMeta();
+        return;
+      }
+
+      if (msg.type === 'set_seat_theme' || msg.type === 'upload_theme') {
+        if (r.game && (r.game.phase === 'playing' || r.game.phase === 'round_over')) {
+          const errMsg = 'Themes must be selected in the waiting room before the match starts.';
+          if (seat === this.yourSeat) this._emitMsg({ type: 'error', error: errMsg });
+          else await this._replyToClient(clientId, { ok: false, error: errMsg });
+          return;
+        }
         this._storeSeatTheme(seat, msg.theme);
+        await this._hostSyncMeta();
+        return;
+      }
+
+      if (msg.type === 'add_playlist_song') {
+        if (r.game && (r.game.phase === 'playing' || r.game.phase === 'round_over')) {
+          const errMsg = 'Songs can only be added in the waiting room before the match starts.';
+          if (seat === this.yourSeat) this._emitMsg({ type: 'error', error: errMsg });
+          else await this._replyToClient(clientId, { ok: false, error: errMsg });
+          return;
+        }
+        if (!Array.isArray(r.playlist)) r.playlist = [];
+        if (r.playlist.length >= MAX_PLAYLIST_SONGS) {
+          const errMsg = `Match playlist is full (maximum ${MAX_PLAYLIST_SONGS} songs). Remove a song first.`;
+          if (seat === this.yourSeat) this._emitMsg({ type: 'error', error: errMsg });
+          else await this._replyToClient(clientId, { ok: false, error: errMsg });
+          return;
+        }
+        const song = msg.song || {};
+        const kind = song.kind === 'spotify' ? 'spotify' : 'audio';
+        const name = String(song.name || 'Match Track').trim().slice(0, 64) || 'Match Track';
+        const songId = `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        if (kind === 'audio') {
+          if (!song.dataUrl || typeof song.dataUrl !== 'string') return;
+          if (!r.playlistAudio) r.playlistAudio = {};
+          r.playlistAudio[songId] = song.dataUrl;
+          await this.api.set(this.api.ref(this.db, `rooms/${r.code}/playlistAudio/${songId}`), {
+            songId,
+            dataUrl: song.dataUrl,
+          });
+        }
+        r.playlist.push({
+          id: songId,
+          name,
+          kind,
+          addedBy: seatObj.name,
+          addedBySeat: seat,
+          sizeBytes: kind === 'audio' ? String(song.dataUrl).length : 0,
+          spotifyUri: kind === 'spotify' ? String(song.spotifyUri || '') : '',
+          embedUrl: kind === 'spotify' ? String(song.embedUrl || '') : '',
+        });
+        await this._hostSyncMeta();
+        return;
+      }
+
+      if (msg.type === 'remove_playlist_song') {
+        if (r.game && (r.game.phase === 'playing' || r.game.phase === 'round_over')) return;
+        const songId = String(msg.songId || '');
+        if (!songId || !Array.isArray(r.playlist)) return;
+        const idx = r.playlist.findIndex((s) => s.id === songId);
+        if (idx === -1) return;
+        const targetSong = r.playlist[idx];
+        if (seat !== r.hostSeat && targetSong.addedBySeat !== seat) {
+          const errMsg = 'Only the host or the player who added this song can remove it.';
+          if (seat === this.yourSeat) this._emitMsg({ type: 'error', error: errMsg });
+          else await this._replyToClient(clientId, { ok: false, error: errMsg });
+          return;
+        }
+        r.playlist.splice(idx, 1);
+        if (r.playlistAudio) delete r.playlistAudio[songId];
+        try { await this.api.remove(this.api.ref(this.db, `rooms/${r.code}/playlistAudio/${songId}`)); } catch (_) {}
         await this._hostSyncMeta();
         return;
       }
@@ -702,16 +853,18 @@
         return;
       }
 
-      if (msg.type === 'chat_send') {
+      if (msg.type === 'chat_send' || msg.type === 'chat_message') {
         const text = String(msg.text || '').trim().slice(0, 240);
         if (!text) return;
+        const nowIso = new Date().toISOString();
         const entry = {
           id: `c-${++r.chatSeq}-${Date.now()}`,
           seat,
           name: seatObj.name,
           avatar: seatObj.avatar || null,
           text,
-          ts: new Date().toISOString(),
+          ts: nowIso,
+          timestamp: nowIso,
         };
         r.chatHistory.push(entry);
         if (r.chatHistory.length > 60) r.chatHistory.shift();
@@ -747,6 +900,25 @@
         return;
       }
 
+      if (msg.type === 'set_spectate') {
+        const gIdx = r.game ? r.game.players.findIndex((p, i) => (typeof p.roomSeat === 'number' ? p.roomSeat : i) === seat) : -1;
+        if (r.game && gIdx >= 0 && r.game.players[gIdx]) {
+          const wantSpec = Boolean(msg.spectating);
+          r.game.players[gIdx].isBot = wantSpec;
+          r.game.players[gIdx].name = wantSpec ? `${seatObj.name} (Spectating)` : seatObj.name;
+          r.game.log.push({
+            type: wantSpec ? 'leave' : 'join',
+            text: wantSpec
+              ? `${seatObj.name} switched to Spectate Mode (AI covering Seat ${seat + 1}).`
+              : `${seatObj.name} resumed playing Seat ${seat + 1}!`,
+          });
+          this._hostScheduleTurn();
+          await this._hostSyncMeta();
+          await this._hostSyncGameViews();
+        }
+        return;
+      }
+
       if (msg.type === 'start_game' || msg.type === 'rematch') {
         if (seat !== r.hostSeat) return;
         if (msg.type === 'rematch' && r.game && r.game.phase !== 'finished') {
@@ -758,12 +930,15 @@
       }
 
       if (!r.game) return;
+      if (r.rulesIntroUntilMs && Date.now() < r.rulesIntroUntilMs) return;
+      const gSeat = r.game.players.findIndex((p, i) => (typeof p.roomSeat === 'number' ? p.roomSeat : i) === seat);
+      if (gSeat < 0) return;
       let res = { ok: false, error: 'Unknown action.' };
-      if (msg.type === 'play_card') res = Engine.playCard(r.game, seat, msg.cardId, msg.chosenColor, msg.swapTarget);
-      else if (msg.type === 'draw_card') res = Engine.drawCard(r.game, seat);
-      else if (msg.type === 'pass_draw') res = Engine.passAfterDraw(r.game, seat);
-      else if (msg.type === 'call_gogu') res = Engine.callGogu(r.game, seat);
-      else if (msg.type === 'catch_gogu') res = Engine.catchGogu(r.game, seat, msg.targetIndex);
+      if (msg.type === 'play_card') res = Engine.playCard(r.game, gSeat, msg.cardId, msg.chosenColor, msg.swapTarget);
+      else if (msg.type === 'draw_card') res = Engine.drawCard(r.game, gSeat);
+      else if (msg.type === 'pass_draw') res = Engine.passAfterDraw(r.game, gSeat);
+      else if (msg.type === 'call_gogu') res = Engine.callGogu(r.game, gSeat);
+      else if (msg.type === 'catch_gogu') res = Engine.catchGogu(r.game, gSeat, msg.targetIndex);
       else return;
 
       if (!res.ok) {
@@ -780,30 +955,48 @@
     async _hostStartMatch(keepScores) {
       const r = this.room;
       const activeSeats = r.seats.slice(0, r.maxPlayers);
-      const humanSeats = activeSeats.filter(Boolean);
-      if (!r.fillWithBots && humanSeats.length < C.MIN_PLAYERS) {
-        this._emitMsg({ type: 'error', error: `At least ${C.MIN_PLAYERS} players are required (or enable AI Bot Fill).` });
-        return;
-      }
-      const targetCount = r.fillWithBots ? Engine.clampPlayerCount(r.maxPlayers) : Engine.clampPlayerCount(humanSeats.length);
-      r.playAgainVotes.clear();
       const prevScores = keepScores && r.game ? r.game.players.map((p) => p.score) : [0, 0, 0, 0];
       const players = [];
-      for (let idx = 0; idx < targetCount; idx++) {
-        const s = r.fillWithBots ? activeSeats[idx] : humanSeats[idx];
-        players.push({
-          id: s ? s.clientId : `bot-${idx}`,
-          name: s ? s.name : (C.DEFAULT_BOT_NAMES[idx - 1] || `Bot ${idx}`),
-          isBot: !s,
-          score: prevScores[idx] || 0,
-        });
+      for (let idx = 0; idx < r.maxPlayers; idx++) {
+        const s = activeSeats[idx];
+        const useBot = !s && Boolean((r.slotBots && r.slotBots[idx]) || r.fillWithBots);
+        if (s) {
+          players.push({
+            id: s.clientId,
+            name: s.name,
+            isBot: false,
+            roomSeat: idx,
+            score: prevScores[players.length] || 0,
+          });
+        } else if (useBot) {
+          players.push({
+            id: `bot-${idx}`,
+            name: C.DEFAULT_BOT_NAMES[idx - 1] || `Bot ${idx}`,
+            isBot: true,
+            roomSeat: idx,
+            score: prevScores[players.length] || 0,
+          });
+        }
       }
+      if (players.length < C.MIN_PLAYERS) {
+        this._emitMsg({ type: 'error', error: `Need at least ${C.MIN_PLAYERS} players to start! Wait for someone to join or replace an open slot with a Bot.` });
+        return;
+      }
+      r.playAgainVotes.clear();
       r.game = Engine.createGame({ players, playerCount: players.length, rules: r.rules });
       r.turnTimerKey = null;
       if (r.nextRoundTimer) { clearTimeout(r.nextRoundTimer); r.nextRoundTimer = null; r.nextRoundDeadlineMs = null; }
-      this._hostScheduleTurn();
+      if (r.rulesIntroTimer) { clearTimeout(r.rulesIntroTimer); r.rulesIntroTimer = null; }
+      r.rulesIntroUntilMs = Date.now() + 10000;
       await this._hostSyncMeta();
       await this._hostSyncGameViews();
+      r.rulesIntroTimer = setTimeout(async () => {
+        r.rulesIntroTimer = null;
+        r.rulesIntroUntilMs = null;
+        if (!r.game || r.game.phase !== 'playing' || this._closed) return;
+        this._hostScheduleTurn();
+        await this._hostSyncGameViews();
+      }, 10000);
     }
 
     // ========================
@@ -901,6 +1094,63 @@
       });
       this._unsubs.push(unsubThemes);
     }
+
+    // ========================
+    // LIVE SPECTATOR MODE (Watch any online match without taking a seat)
+    // ========================
+    async _guestSpectateRoom(msg) {
+      const code = String(msg.roomCode || '').trim().toUpperCase();
+      if (!code) {
+        this._emitMsg({ type: 'error', error: 'Enter a 6-character Lobby Code to spectate.' });
+        return;
+      }
+      const metaSnap = await this.api.get(this.api.ref(this.db, `rooms/${code}/meta`));
+      if (!metaSnap.exists()) {
+        this._emitMsg({ type: 'error', error: `Online room "${code}" not found.` });
+        return;
+      }
+      this.isHost = false;
+      this.roomCode = code;
+      this.yourSeat = null;
+
+      const unsubMeta = this.api.onValue(this.api.ref(this.db, `rooms/${code}/meta`), (snap) => {
+        const m = snap.val();
+        if (!m || this._closed) return;
+        const json = JSON.stringify(m);
+        if (json === this._lastMetaJson) return;
+        this._lastMetaJson = json;
+        this._emitMsg({ ...m, yourSeat: null, spectatorOnly: true });
+      });
+      this._unsubs.push(unsubMeta);
+
+      const unsubSpecView = this.api.onValue(this.api.ref(this.db, `rooms/${code}/views/spectator`), (snap) => {
+        const v = snap.val();
+        if (!v || !v.state || this._closed) return;
+        const json = JSON.stringify(v);
+        if (json === this._lastViewJson) return;
+        this._lastViewJson = json;
+        this._emitMsg({ type: 'game_state', roomCode: code, spectatorOnly: true, state: { ...v.state, isSpectatorView: true } });
+      });
+      this._unsubs.push(unsubSpecView);
+
+      const unsubChat = this.api.onChildAdded(this.api.ref(this.db, `rooms/${code}/chat`), (snap) => {
+        const entry = snap.val();
+        if (!entry || !entry.id || this._seenChatIds.has(entry.id) || this._closed) return;
+        this._seenChatIds.add(entry.id);
+        this._emitMsg({ type: 'chat_message', message: entry });
+      });
+      this._unsubs.push(unsubChat);
+
+      const unsubThemes = this.api.onValue(this.api.ref(this.db, `rooms/${code}/themes`), (snap) => {
+        const all = snap.val() || {};
+        for (const [seatStr, data] of Object.entries(all)) {
+          const s = Number(seatStr);
+          if (!data || !data.theme) continue;
+          this._emitMsg({ type: 'seat_theme_data', seat: s, hash: data.hash, theme: data.theme });
+        }
+      });
+      this._unsubs.push(unsubThemes);
+    }
   }
 
   async function recordCloudLeaderboardMatch(record) {
@@ -936,13 +1186,14 @@
     const out = [];
     for (const [code, item] of Object.entries(rawMap || {})) {
       if (!item || typeof item !== 'object') continue;
-      if (item.status && item.status !== 'lobby') continue;
+      const st = item.status || 'lobby';
+      if (st !== 'lobby' && st !== 'playing' && st !== 'round_over') continue;
       const updatedAt = Number(item.updatedAt) || 0;
       // Filter out stale entries whose host disconnected > 5 minutes ago without cleanup
       if (updatedAt && (now - updatedAt) > 5 * 60 * 1000) continue;
       const maxPlayers = Number(item.maxPlayers) || 4;
       const humanCount = Number(item.humanCount) || 1;
-      if (humanCount >= maxPlayers) continue;
+      if (st === 'lobby' && humanCount >= maxPlayers) continue;
       out.push({
         roomCode: item.roomCode || code,
         isPublic: true,
@@ -956,7 +1207,7 @@
         roundDamage: Number(item.roundDamage) || (item.rules && item.rules.roundDamage) || 25,
         startingHandSize: Number(item.startingHandSize) || (item.rules && item.rules.startingHandSize) || 7,
         rules: item.rules || null,
-        status: 'lobby',
+        status: st,
         updatedAt,
         source: 'cloud',
       });
@@ -1008,6 +1259,238 @@
     };
   }
 
+  const GLOBAL_CHANNEL_CAPACITY = 30;
+  const GLOBAL_PRESENCE_STALE_MS = 2 * 60 * 1000;
+
+  /**
+   * Auto-scaling Global Chat Channel Manager (max 30 active players per channel).
+   * Automatically creates new channels (#1, #2, #3...) on demand whenever existing channels hit 30 users.
+   */
+  class GlobalChatManager {
+    constructor(options = {}) {
+      this.onMessages = options.onMessages || (() => {});
+      this.onChannelInfo = options.onChannelInfo || (() => {});
+      this.onError = options.onError || (() => {});
+      this.clientId = `gc-${randomToken()}`;
+      this.connected = false;
+      this.channelId = null;
+      this.channelNumber = null;
+      this.channelsList = [];
+      this.messages = [];
+      this._seenIds = new Set();
+      this._unsubs = [];
+      this._heartbeat = null;
+      this._presRef = null;
+      this._db = null;
+      this._api = null;
+      this._playerName = 'Player';
+      this._playerAvatar = null;
+    }
+
+    _countActivePresence(presMap) {
+      if (!presMap || typeof presMap !== 'object') return 0;
+      const now = Date.now();
+      let count = 0;
+      for (const entry of Object.values(presMap)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const ts = Number(entry.ts) || 0;
+        if (!ts || (now - ts) <= GLOBAL_PRESENCE_STALE_MS) count += 1;
+      }
+      return count;
+    }
+
+    _parseChannelsSnapshot(raw) {
+      const list = [];
+      for (const [id, data] of Object.entries(raw || {})) {
+        const m = /^ch-(\d+)$/.exec(id);
+        if (!m) continue;
+        const num = Number(m[1]);
+        const count = this._countActivePresence(data && data.presence);
+        list.push({
+          id,
+          number: num,
+          label: `Global #${num}`,
+          count,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+        });
+      }
+      list.sort((a, b) => a.number - b.number);
+      return list;
+    }
+
+    async _ensureDb() {
+      const fb = root.GoguFirebase;
+      if (!fb || typeof fb.ensureReady !== 'function') throw new Error('Firebase not loaded.');
+      await fb.ensureReady();
+      if (!fb.dbReady || !fb.db || !fb.dbApi) throw new Error('Global Chat server offline (check internet).');
+      this._db = fb.db;
+      this._api = fb.dbApi;
+    }
+
+    _detachListeners() {
+      for (const u of this._unsubs) {
+        try { if (typeof u === 'function') u(); } catch (_) {}
+      }
+      this._unsubs = [];
+      if (this._heartbeat) {
+        clearInterval(this._heartbeat);
+        this._heartbeat = null;
+      }
+    }
+
+    async leave() {
+      this._detachListeners();
+      if (this._presRef && this._api) {
+        try { await this._api.remove(this._presRef); } catch (_) {}
+      }
+      this._presRef = null;
+      this.connected = false;
+      this.channelId = null;
+      this.channelNumber = null;
+    }
+
+    async connect({ name, avatar, preferredChannelId } = {}) {
+      this._playerName = String(name || 'Player').trim().slice(0, 24) || 'Player';
+      this._playerAvatar = (typeof avatar === 'string' && avatar.length <= 28000) ? avatar : null;
+      try {
+        await this._ensureDb();
+      } catch (err) {
+        this.onError(err.message || 'Could not connect to Global Chat.');
+        return { ok: false, error: err.message };
+      }
+
+      if (this.connected && (!preferredChannelId || preferredChannelId === this.channelId)) {
+        return { ok: true, channelId: this.channelId, channelNumber: this.channelNumber };
+      }
+
+      // Leave previous channel presence before moving
+      await this.leave();
+
+      const snap = await this._api.get(this._api.ref(this._db, 'global_chat/channels'));
+      const existing = this._parseChannelsSnapshot(snap.val() || {});
+
+      let chosen = null;
+      if (preferredChannelId) {
+        const pref = existing.find((c) => c.id === preferredChannelId);
+        if (pref && pref.count < GLOBAL_CHANNEL_CAPACITY) {
+          chosen = pref;
+        } else if (pref && pref.count >= GLOBAL_CHANNEL_CAPACITY) {
+          this.onError(`${pref.label} is full (${GLOBAL_CHANNEL_CAPACITY}/${GLOBAL_CHANNEL_CAPACITY}) — moving you to an open channel.`);
+        }
+      }
+
+      if (!chosen) {
+        chosen = existing.find((c) => c.count < GLOBAL_CHANNEL_CAPACITY) || null;
+      }
+
+      // Dynamically create a brand new channel if none exist or every existing channel has 30 users!
+      if (!chosen) {
+        const nextNum = existing.length > 0 ? (existing[existing.length - 1].number + 1) : 1;
+        const newId = `ch-${nextNum}`;
+        chosen = {
+          id: newId,
+          number: nextNum,
+          label: `Global #${nextNum}`,
+          count: 0,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+        };
+        await this._api.set(this._api.ref(this._db, `global_chat/channels/${newId}/meta`), {
+          id: newId,
+          number: nextNum,
+          label: chosen.label,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+          createdAt: Date.now(),
+        });
+      }
+
+      this.channelId = chosen.id;
+      this.channelNumber = chosen.number;
+      this.connected = true;
+      this.messages = [];
+      this._seenIds.clear();
+
+      // Register live presence in chosen channel (auto-removed on disconnect)
+      const presRef = this._api.ref(this._db, `global_chat/channels/${chosen.id}/presence/${this.clientId}`);
+      this._presRef = presRef;
+      await this._api.set(presRef, {
+        clientId: this.clientId,
+        name: this._playerName,
+        ts: Date.now(),
+      });
+      try { this._api.onDisconnect(presRef).remove(); } catch (_) {}
+
+      this._heartbeat = setInterval(() => {
+        if (this.connected && this._presRef && this._api) {
+          this._api.set(this._presRef, {
+            clientId: this.clientId,
+            name: this._playerName,
+            ts: Date.now(),
+          }).catch(() => {});
+        }
+      }, 45000);
+
+      // Watch channel directory counts (lightweight updates for channel switcher)
+      const unsubDir = this._api.onValue(this._api.ref(this._db, 'global_chat/channels'), (dirSnap) => {
+        if (!this.connected) return;
+        this.channelsList = this._parseChannelsSnapshot(dirSnap.val() || {});
+        const cur = this.channelsList.find((c) => c.id === this.channelId) || {
+          id: this.channelId,
+          number: this.channelNumber,
+          label: `Global #${this.channelNumber}`,
+          count: 1,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+        };
+        this.onChannelInfo({
+          channelId: cur.id,
+          channelNumber: cur.number,
+          label: cur.label,
+          count: cur.count,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+          channels: this.channelsList,
+        });
+      });
+      this._unsubs.push(unsubDir);
+
+      // Subscribe ONLY to messages in this assigned channel
+      const msgRef = this._api.ref(this._db, `global_chat/channels/${chosen.id}/messages`);
+      const unsubMsgs = this._api.onChildAdded(msgRef, (mSnap) => {
+        if (!this.connected) return;
+        const entry = mSnap.val();
+        if (!entry || !entry.id || this._seenIds.has(entry.id)) return;
+        this._seenIds.add(entry.id);
+        this.messages.push(entry);
+        if (this.messages.length > 60) this.messages.shift();
+        this.onMessages(this.messages.slice(), entry);
+      });
+      this._unsubs.push(unsubMsgs);
+
+      this.onMessages([], null);
+      return { ok: true, channelId: chosen.id, channelNumber: chosen.number };
+    }
+
+    async sendMessage(rawText, { name, avatar } = {}) {
+      const text = String(rawText || '').trim().slice(0, 220);
+      if (!text) return { ok: false };
+      if (!this.connected || !this.channelId || !this._db || !this._api) {
+        return { ok: false, error: 'Not connected to Global Chat.' };
+      }
+      const senderName = String(name || this._playerName || 'Player').trim().slice(0, 24) || 'Player';
+      const senderAvatar = (typeof avatar === 'string' && avatar.length <= 28000) ? avatar : this._playerAvatar;
+      const nowIso = new Date().toISOString();
+      const entry = {
+        id: `gm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        clientId: this.clientId,
+        channelId: this.channelId,
+        name: senderName,
+        avatar: senderAvatar || null,
+        text,
+        timestamp: nowIso,
+      };
+      await this._api.push(this._api.ref(this._db, `global_chat/channels/${this.channelId}/messages`), stripUndefined(entry));
+      return { ok: true };
+    }
+  }
+
   function createSocket(url) {
     if (isFirebaseUrl(url)) {
       return new FirebaseLobbySocket(url);
@@ -1017,8 +1500,10 @@
 
   root.GoguFirebaseLobby = {
     CLOUD_URL,
+    GLOBAL_CHANNEL_CAPACITY,
     isFirebaseUrl,
     FirebaseLobbySocket,
+    GlobalChatManager,
     createSocket,
     recordCloudLeaderboardMatch,
     listPublicLobbies,

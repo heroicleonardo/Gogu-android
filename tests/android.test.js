@@ -42,6 +42,12 @@ test('Google Account UI and Capacitor Android native project are properly genera
   const manifest = fs.readFileSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /usesCleartextTraffic="true"/);
   assert.match(manifest, /android\.permission\.INTERNET/);
+  assert.match(manifest, /com\.google\.android\.gms\.permission\.AD_ID/);
+  assert.match(manifest, /android:scheme="com\.cligames\.gogu"/);
+  assert.match(manifest, /android:host="spotify-callback"/);
+  const appGradle = fs.readFileSync(path.join(ROOT, 'android', 'app', 'build.gradle'), 'utf8');
+  assert.match(appGradle, /debugSymbolLevel\s*=\s*['"](FULL|SYMBOL_TABLE)['"]/);
+  assert.match(appGradle, /versionCode\s+1[7-9]|[2-9]\d/);
   assert.equal(fs.existsSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'mipmap-xxxhdpi', 'ic_launcher.png')), true);
 });
 

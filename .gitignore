@@ -9,6 +9,10 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+android/keystore.properties
+android/app/keystore.properties
+*.jks
+*.keystore
 android/.idea/
 android/captures/
 

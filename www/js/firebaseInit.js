@@ -33,7 +33,32 @@
         } catch (_) {}
       }
     },
+    recordError(err, context) {
+      const msg = err && err.message ? String(err.message) : String(err || 'Unknown error');
+      const stack = err && err.stack ? String(err.stack) : '';
+      const label = context ? `[${context}] ${msg}` : msg;
+      try {
+        if (typeof window !== 'undefined' && window.GoguNativeCrashlytics && typeof window.GoguNativeCrashlytics.recordError === 'function') {
+          window.GoguNativeCrashlytics.recordError(label.slice(0, 300), stack.slice(0, 1000));
+        }
+      } catch (_) {}
+      state.logEvent('exception', {
+        description: label.slice(0, 150),
+        fatal: false,
+      });
+    },
   };
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('error', (event) => {
+      const errObj = event && event.error ? event.error : (event && event.message ? event.message : 'Window error');
+      state.recordError(errObj, 'window.error');
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+      const reason = event && event.reason ? event.reason : 'Unhandled promise rejection';
+      state.recordError(reason, 'unhandledrejection');
+    });
+  }
 
   root.GoguFirebase = state;
 

@@ -71,17 +71,25 @@
 
     const cardEl = document.createElement('div');
     const cleanFx = (typeof effectId === 'string' && effectId && effectId !== 'none') ? ` fx-${effectId}` : ' fx-none';
-    cardEl.className = `gogu-card color-${card.color}${cleanFx}`;
-    cardEl.style.borderColor = t.cardBorderColor || '#ffffff';
+    const accentHex = card.color === 'cobalt' ? C.COLOR_META.cobalt.hex : (card.color === 'wild' ? '#60A5FA' : baseHex);
+    cardEl.className = `gogu-card color-${card.color}${cleanFx}${faceImg ? ' has-face-img' : ' promo-obsidian-card'}`;
+    cardEl.style.setProperty('--card-accent', accentHex);
+    cardEl.style.setProperty('--card-glow', hexToRgba(accentHex, 0.58));
+    cardEl.style.setProperty('--card-glow-soft', hexToRgba(accentHex, 0.24));
+    cardEl.style.borderColor = faceImg ? (t.cardBorderColor || '#ffffff') : '#1e293b';
 
-    if (card.color === 'wild') {
-      cardEl.style.background = `conic-gradient(from 45deg, ${palette.crimson}, ${palette.cobalt}, ${palette.emerald}, ${palette.amber}, ${palette.crimson})`;
-    } else if (card.color === 'cobalt') {
-      // Uniform cobalt blue across the entire card surface so every blue card has the exact same shade
-      const uniformBlue = C.COLOR_META.cobalt.hex;
-      cardEl.style.background = uniformBlue;
+    if (faceImg) {
+      if (card.color === 'wild') {
+        cardEl.style.background = `conic-gradient(from 45deg, ${palette.crimson}, ${palette.cobalt}, ${palette.emerald}, ${palette.amber}, ${palette.crimson})`;
+      } else if (card.color === 'cobalt') {
+        cardEl.style.background = C.COLOR_META.cobalt.hex;
+      } else {
+        cardEl.style.background = `linear-gradient(150deg, ${baseHex} 0%, #0f172a 135%)`;
+      }
+    } else if (card.color === 'wild') {
+      cardEl.style.background = 'linear-gradient(135deg, #0b1120 0%, rgba(239,68,68,0.34) 22%, rgba(43,127,255,0.4) 46%, rgba(34,197,94,0.34) 68%, rgba(245,158,11,0.4) 86%, #0b1120 100%)';
     } else {
-      cardEl.style.background = `linear-gradient(150deg, ${baseHex} 0%, #0f172a 135%)`;
+      cardEl.style.background = `radial-gradient(circle at 50% 45%, ${hexToRgba(accentHex, 0.3)} 0%, #0b1322 58%, #050912 100%)`;
     }
 
     if (faceImg) {
@@ -164,7 +172,18 @@
     if (t.images && t.images.cardBack) {
       el.style.backgroundImage = `url("${t.images.cardBack}")`;
     } else {
+      el.classList.add('promo-card-back');
+      el.style.borderColor = '#1e293b';
       el.style.background = t.cardBackStyle || Themes.PRESET_THEMES[0].cardBackStyle;
+      const emblem = document.createElement('div');
+      emblem.className = 'promo-back-emblem';
+      emblem.innerHTML =
+        '<span class="pbe-shape pbe-red"></span>' +
+        '<span class="pbe-shape pbe-blue"></span>' +
+        '<span class="pbe-shape pbe-green"></span>' +
+        '<span class="pbe-shape pbe-amber"></span>' +
+        '<span class="pbe-spark"></span>';
+      el.appendChild(emblem);
       const logo = document.createElement('div');
       logo.className = 'gogu-card-back-logo';
       logo.textContent = 'GOGU';
@@ -189,10 +208,15 @@
   function applyTableMatStyle(el, theme) {
     const t = theme || Themes.PRESET_THEMES[0];
     if (t.images && t.images.tableMat) {
+      el.classList.remove('promo-arena-table');
       el.style.backgroundImage = `url("${t.images.tableMat}")`;
-      el.style.backgroundColor = t.tableBgColor || '#0b251c';
+      el.style.backgroundColor = t.tableBgColor || '#050912';
     } else {
-      el.style.backgroundImage = `radial-gradient(circle at 50% 42%, ${t.tableAccent || '#134e3a'} 0%, ${t.tableBgColor || '#0b251c'} 72%)`;
+      el.classList.add('promo-arena-table');
+      el.style.setProperty('--arena-bg', t.tableBgColor || '#050912');
+      el.style.setProperty('--arena-accent', t.tableAccent || '#0d2228');
+      el.style.backgroundColor = t.tableBgColor || '#050912';
+      el.style.backgroundImage = '';
     }
   }
 
@@ -236,6 +260,16 @@
 
     getActiveTheme() {
       return this.getAllThemes().find((t) => t.id === this.activeThemeId) || Themes.PRESET_THEMES[0];
+    }
+
+    async selectThemeById(themeId) {
+      const found = this.getAllThemes().find((t) => t.id === themeId);
+      if (!found) return null;
+      this.activeThemeId = found.id;
+      await this.persist();
+      this.renderStudio();
+      this.onThemeChange(found);
+      return found;
     }
 
     async persist() {

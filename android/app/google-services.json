@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "906539560513",
+    "firebase_url": "https://gogu-bde91-default-rtdb.firebaseio.com",
+    "project_id": "gogu-bde91",
+    "storage_bucket": "gogu-bde91.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:906539560513:android:0e60e40b13b1490311e0c0",
+        "android_client_info": {
+          "package_name": "com.cligames.gogu"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "906539560513-91uqgng8hfbeeb3urm6d1t2iect3bm91.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cligames.gogu",
+            "certificate_hash": "65463d90b247eeb1acd88a65419f7aba0403413d"
+          }
+        },
+        {
+          "client_id": "906539560513-mp3okrmcnb4a7ril4fbuj8gn0dchc4dq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRcoMNG3tO_ua-n3n9nQ9UogghUBi8GP0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "906539560513-mp3okrmcnb4a7ril4fbuj8gn0dchc4dq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

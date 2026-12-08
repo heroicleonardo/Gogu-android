@@ -41,14 +41,14 @@
 
       <nav class="nav-tabs" role="tablist">
         <button class="nav-tab active" data-view="menu">Menu</button>
-        <button class="nav-tab" data-view="table">Play</button>
-        <button class="nav-tab" data-view="multiplayer">Lobby</button>
+        <button class="nav-tab" data-view="solo-setup">Solo</button>
+        <button class="nav-tab" data-view="multiplayer">Multiplayer</button>
         <button class="nav-tab" data-view="rules">Rules</button>
         <button class="nav-tab" data-view="leaderboard">Board</button>
         <button class="nav-tab" data-view="themes">Themes</button>
         <button class="nav-tab" data-view="effects">Effects</button>
         <button class="nav-tab" data-view="profile">Music</button>
-        <button class="nav-tab" data-view="google">Google</button>
+        <button class="nav-tab" data-view="google">Google <span id="google-nav-badge" class="nav-badge-dot hidden">0</span></button>
       </nav>
 
       <div class="topbar-actions">
@@ -64,10 +64,10 @@
       </div>
     </header>
 
-    <!-- VIEW 0: START MENU -->
+    <!-- VIEW 0: START MENU (Clean Main Hub) -->
     <main id="view-menu" class="view active">
       <div class="start-menu-wrap">
-        <section class="start-hero glass-card">
+        <section class="start-hero glass-card start-hero-compact">
           <div class="start-hero-top">
             <div class="start-brand-row">
               <div class="start-emblem" aria-hidden="true">
@@ -77,9 +77,8 @@
                 <span class="pip pip-amber"></span>
               </div>
               <div>
-                <div class="start-studio-tag">CLI games PRESENTS • ANDROID</div>
+                <div class="start-studio-tag">CLI games PRESENTS</div>
                 <h2 class="start-title">GOGU</h2>
-                <p class="muted small" style="margin:2px 0 0;">2–4 Player Shapes &amp; Colors Card Game • Google Account Sync • Custom Decks &amp; Music</p>
               </div>
             </div>
 
@@ -93,106 +92,185 @@
           </div>
         </section>
 
-        <div class="start-menu-grid">
-          <section class="glass-card start-action-card">
-            <h3>Play Solo vs AI Bots</h3>
-            <p class="muted small">Choose 2, 3, or 4 players (minimum 2 players).</p>
-
-            <div class="player-count-picker" role="group" aria-label="Solo Player Count">
-              <button class="count-choice-btn" data-solo-count="2">2 Players<span class="sub">You + 1 Bot</span></button>
-              <button class="count-choice-btn" data-solo-count="3">3 Players<span class="sub">You + 2 Bots</span></button>
-              <button class="count-choice-btn active" data-solo-count="4">4 Players<span class="sub">You + 3 Bots</span></button>
+        <!-- Primary Play Mode Entry Cards -->
+        <div class="main-mode-grid">
+          <button id="btn-open-solo-setup" type="button" class="glass-card mode-entry-card mode-solo-card">
+            <span class="mode-entry-icon">🎮</span>
+            <div class="mode-entry-text">
+              <strong>Play Solo</strong>
+              <span class="muted small">Setup 2–4P CPU match, pick your theme &amp; build up to a 10-song playlist</span>
             </div>
+            <span class="mode-entry-arrow">→</span>
+          </button>
 
-            <div class="btn-row" style="margin-top: 14px;">
-              <button id="btn-menu-start-solo" class="btn btn-accent btn-lg">Start Solo Match</button>
-              <button id="btn-menu-resume" class="btn btn-secondary hidden">Resume Match</button>
+          <button id="btn-open-multiplayer-hub" type="button" class="glass-card mode-entry-card mode-mp-card">
+            <span class="mode-entry-icon">🌍</span>
+            <div class="mode-entry-text">
+              <strong>Multiplayer</strong>
+              <span class="muted small">Open a room with open slots &amp; bots, pick themes, share a 10-song playlist or spectate</span>
             </div>
-          </section>
-
-          <section class="glass-card start-action-card">
-            <h3>Multiplayer Lobby (2–4 Players)</h3>
-            <p class="muted small">Create a room with a random 6-character code or join friends on Wi-Fi / online server.</p>
-
-            <div class="player-count-picker" role="group" aria-label="Lobby Player Count">
-              <button class="count-choice-btn" data-mp-count="2">2 Players<span class="sub">1v1 Duel</span></button>
-              <button class="count-choice-btn" data-mp-count="3">3 Players<span class="sub">3-Seat Table</span></button>
-              <button class="count-choice-btn active" data-mp-count="4">4 Players<span class="sub">Full Table</span></button>
-            </div>
-
-            <label class="checkbox-row" style="margin-top: 10px; margin-bottom: 10px;">
-              <input type="checkbox" id="chk-menu-bot-fill" checked />
-              <span>Fill open seats with AI bots (uncheck to require 2+ humans)</span>
-            </label>
-
-            <div class="btn-row">
-              <button id="btn-menu-host-open-lobby" class="btn btn-accent btn-lg">🌍 Create Open Lobby</button>
-              <button id="btn-menu-host-lobby" class="btn btn-primary">🔒 Closed Lobby (Code)</button>
-              <button id="btn-menu-browse-open" class="btn btn-secondary">Browse Open Lobbies</button>
-              <button id="btn-menu-join-lobby" class="btn btn-secondary">Join by Code</button>
-              <button id="btn-menu-rejoin-lobbies" class="btn btn-secondary">Rejoinable Lobbies</button>
-            </div>
-            <div id="menu-rejoin-banner" class="rejoin-quick-banner hidden">
-              <div class="rejoin-quick-info">
-                <strong>Left an Online Match?</strong>
-                <span id="menu-rejoin-sub" class="muted small">Rejoin room</span>
-              </div>
-              <button id="btn-menu-quick-rejoin" class="btn btn-xs btn-accent">↩ Rejoin Now</button>
-            </div>
-          </section>
+            <span class="mode-entry-arrow">→</span>
+          </button>
         </div>
 
+        <div id="menu-resume-strip" class="btn-row hidden" style="justify-content:center;">
+          <button id="btn-menu-resume" class="btn btn-accent btn-lg">↩ Resume Active Match</button>
+        </div>
+
+        <div id="menu-rejoin-banner" class="rejoin-quick-banner hidden">
+          <div class="rejoin-quick-info">
+            <strong>Left an Online Match?</strong>
+            <span id="menu-rejoin-sub" class="muted small">Rejoin room</span>
+          </div>
+          <button id="btn-menu-quick-rejoin" class="btn btn-xs btn-accent">↩ Rejoin Now</button>
+        </div>
+
+        <!-- Clean Quick Options Grid -->
         <section class="glass-card">
-          <div class="downloaded-head" style="margin-bottom: 10px;">
-            <h3 style="margin:0;">Game Options, Rules &amp; Google Account</h3>
+          <div class="menu-panel-head" style="margin-bottom:10px;">
+            <h3 style="margin:0;">Customize, Rules &amp; Account</h3>
             <div class="btn-row">
               <span id="menu-effect-pill" class="pill-badge">Effect: Clean Classic</span>
               <span id="menu-rules-pill" class="pill-badge">Rules: Classic Gogu</span>
             </div>
           </div>
           <div class="menu-options-grid">
-            <button class="menu-option-tile" data-menu-nav="effects">
-              <span class="opt-icon">✨</span>
-              <strong>Card Effects (39)</strong>
-              <span class="muted small">Holographic, Circling Flames, Circling Water &amp; 22 unlocks</span>
-            </button>
-            <button class="menu-option-tile" data-menu-nav="google">
-              <span class="opt-icon">G</span>
-              <strong>Google Account &amp; Badges</strong>
-              <span class="muted small">Sign in with Google, profile photo, cloud backup &amp; badges</span>
-            </button>
-            <button class="menu-option-tile" data-menu-nav="rules">
-              <span class="opt-icon">⚙️</span>
-              <strong>Gogu Rule Settings</strong>
-              <span class="muted small">Stacking +2/+4, Circle Orbit, Star Swap, Jump-In &amp; No Mercy</span>
-            </button>
-            <button class="menu-option-tile" data-menu-nav="leaderboard">
-              <span class="opt-icon">🏆</span>
-              <strong>Leaderboard &amp; History</strong>
-              <span class="muted small">All-time rankings, win streaks &amp; past match log</span>
-            </button>
             <button class="menu-option-tile" data-menu-nav="themes">
               <span class="opt-icon">🎨</span>
               <strong>Theme Studio</strong>
-              <span class="muted small">Upload photos from Android Gallery &amp; view Downloaded Themes</span>
+              <span class="muted small">Custom decks &amp; presets</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="effects">
+              <span class="opt-icon">✨</span>
+              <strong>Card Effects (39)</strong>
+              <span class="muted small">Holographic &amp; elemental FX</span>
             </button>
             <button class="menu-option-tile" data-menu-nav="profile">
               <span class="opt-icon">♫</span>
-              <strong>Profile, Music &amp; Privacy</strong>
-              <span class="muted small">Custom avatar, match music &amp; Allow Shared Content</span>
+              <strong>Music &amp; Spotify</strong>
+              <span class="muted small">Upload songs &amp; Spotify</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="rules">
+              <span class="opt-icon">⚙️</span>
+              <strong>Rule Settings</strong>
+              <span class="muted small">Stacking, Orbit, Swap &amp; HP</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="google">
+              <span class="opt-icon">G</span>
+              <strong>Google &amp; Badges</strong>
+              <span class="muted small">Sign-In, badges &amp; alerts</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="leaderboard">
+              <span class="opt-icon">🏆</span>
+              <strong>Leaderboard</strong>
+              <span class="muted small">Rankings &amp; match log</span>
             </button>
             <button class="menu-option-tile" id="btn-menu-open-chat">
               <span class="opt-icon">💬</span>
-              <strong>Table Chat</strong>
-              <span class="muted small">Open the live chat drawer</span>
+              <strong>Lobby &amp; Global Chat</strong>
+              <span class="muted small">Room chat &amp; 30-player global channels</span>
             </button>
             <button class="menu-option-tile" id="btn-menu-open-rules">
               <span class="opt-icon">?</span>
-              <strong>How to Play Gogu</strong>
-              <span class="muted small">Shapes, colors, Reverse in 2P &amp; GOGU! calls</span>
+              <strong>How to Play</strong>
+              <span class="muted small">Quick rules guide</span>
             </button>
           </div>
         </section>
+
+        <footer class="legal-footer muted small" style="text-align:center; padding: 6px 0 4px;">
+          <a href="terms.html" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; margin:0 8px;">Terms of Service</a>
+          &bull;
+          <a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; margin:0 8px;">Privacy Policy</a>
+          &bull;
+          <a href="delete-data.html" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; margin:0 8px;">Data Deletion</a>
+        </footer>
+      </div>
+    </main>
+
+    <!-- VIEW 0.5: SOLO SETUP & WAITING ROOM -->
+    <main id="view-solo-setup" class="view">
+      <div class="start-menu-wrap">
+        <section class="glass-card waiting-room-header">
+          <div class="btn-row" style="align-items:center;">
+            <button id="btn-solo-setup-back" type="button" class="btn btn-sm btn-secondary">← Main Menu</button>
+            <div>
+              <h2 style="margin:0;">Solo Match Setup</h2>
+              <p class="muted small" style="margin:2px 0 0;">Choose players, lock in your match theme, and queue up to 10 songs before starting.</p>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-solo-open-rules" type="button" class="btn btn-sm btn-secondary">⚙️ Rules</button>
+            <button id="btn-menu-spectate-solo" type="button" class="btn btn-sm btn-primary">👁️ Watch Bots</button>
+            <button id="btn-menu-start-solo" type="button" class="btn btn-accent btn-lg">▶ Start Solo Match</button>
+          </div>
+        </section>
+
+        <div class="panel-grid two-col">
+          <section class="glass-card">
+            <h3 style="margin-top:0;">1. Players &amp; Table Slots</h3>
+            <div class="player-count-picker" role="group" aria-label="Solo Player Count">
+              <button class="count-choice-btn" data-solo-count="2">2 Players<span class="sub">You + 1 CPU</span></button>
+              <button class="count-choice-btn" data-solo-count="3">3 Players<span class="sub">You + 2 CPUs</span></button>
+              <button class="count-choice-btn active" data-solo-count="4">4 Players<span class="sub">You + 3 CPUs</span></button>
+            </div>
+            <div id="solo-slots-preview" class="lobby-seats" style="margin-top:12px;"></div>
+
+            <div class="divider"></div>
+
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">2. Match Theme (Chosen Before Play)</h3>
+                <p class="muted small" style="margin:2px 0 0;">Active Theme: <strong id="solo-active-theme-name">Classic Gogu</strong></p>
+              </div>
+              <button type="button" class="btn btn-xs btn-secondary" data-menu-nav="themes">Customize Deck</button>
+            </div>
+            <div id="solo-theme-picker" class="waiting-theme-picker"></div>
+
+            <div class="divider"></div>
+
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">3. Match Rules</h3>
+                <p class="muted small" style="margin:2px 0 0;">Shown for 10 seconds before the match begins.</p>
+              </div>
+              <span id="solo-rules-preset-badge" class="pill-badge">Classic Gogu</span>
+            </div>
+            <div id="solo-waiting-rules-editor" class="waiting-rules-editor"></div>
+          </section>
+
+          <section class="glass-card">
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">4. Solo Match Music Queue</h3>
+                <p class="muted small" style="margin:2px 0 0;">Songs play in order during your match. Add or remove anytime before starting.</p>
+              </div>
+              <span id="solo-playlist-count" class="pill-badge">0 / 10 Songs</span>
+            </div>
+
+            <div class="playlist-add-controls">
+              <div class="inline-group">
+                <select id="solo-playlist-track-select" style="flex:1;"></select>
+                <button id="btn-solo-playlist-add" type="button" class="btn btn-xs btn-accent">+ Add</button>
+              </div>
+              <div class="btn-row" style="margin-top:8px;">
+                <label class="btn btn-xs btn-primary upload-label">
+                  + Upload Song
+                  <input id="input-solo-playlist-upload" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm" class="hidden-file" />
+                </label>
+                <button id="btn-solo-playlist-clear" type="button" class="btn btn-xs btn-secondary hidden">Clear Queue</button>
+              </div>
+              <div class="inline-group" style="margin-top:8px;">
+                <input id="input-solo-playlist-spotify" type="text" placeholder="Or paste Spotify track / playlist link..." style="flex:1;" />
+                <button id="btn-solo-playlist-add-spotify" type="button" class="btn btn-xs btn-spotify">+ Spotify</button>
+              </div>
+            </div>
+
+            <div id="solo-playlist-list" class="playlist-queue-list">
+              <div class="empty-downloaded muted small">No songs queued yet (0 / 10). Add uploaded music or a Spotify link above!</div>
+            </div>
+          </section>
+        </div>
       </div>
     </main>
 
@@ -204,13 +282,15 @@
         <div class="table-hud-top">
           <div class="hud-left-cluster">
             <div id="match-mode-badge" class="hud-chip">Solo vs 3 AI Bots</div>
-            <button id="table-rules-chip" class="hud-chip rules-hud-btn">Rules: Classic Gogu</button>
-            <div id="now-playing-chip" class="hud-chip music-chip hidden">♫ No Music</div>
+            <div id="now-playing-chip" class="hud-chip music-chip hidden" title="Tap to Play / Pause Music">♫ No Music</div>
           </div>
-          <div class="hud-actions">
-            <button id="btn-back-to-menu" class="btn btn-sm btn-secondary">Menu</button>
-            <button id="btn-new-solo" class="btn btn-sm btn-secondary">Restart</button>
-            <button id="btn-open-studio-quick" class="btn btn-sm btn-accent">Themes</button>
+          <div class="hud-actions table-menu-wrap">
+            <button id="btn-table-open-chat" type="button" class="btn btn-sm btn-secondary table-chat-btn" title="Open Match / Global Chat">💬 <span id="table-chat-unread" class="unread-badge hidden">0</span></button>
+            <button id="btn-table-menu-toggle" type="button" class="btn btn-sm btn-secondary table-menu-btn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
+            <div id="table-menu-dropdown" class="table-menu-dropdown hidden" role="menu">
+              <button id="btn-table-menu-spectate" type="button" class="table-menu-item" role="menuitem">👁️ Spectate Match</button>
+              <button id="btn-table-menu-leave" type="button" class="table-menu-item danger" role="menuitem">🚪 Leave Match &amp; Return to Main Menu</button>
+            </div>
           </div>
         </div>
 
@@ -293,170 +373,251 @@
       </div>
     </main>
 
-    <!-- VIEW 2: MULTIPLAYER LOBBY -->
+    <!-- VIEW 2: MULTIPLAYER HUB (Open / Join / Browse / Spectate Rooms) -->
     <main id="view-multiplayer" class="view">
-      <!-- OPEN DISCOVERABLE LOBBIES BROWSER (NO CODE NEEDED) -->
-      <div class="panel-grid" style="margin-bottom: 14px;">
+      <div class="start-menu-wrap">
+        <section class="glass-card waiting-room-header">
+          <div class="btn-row" style="align-items:center;">
+            <button id="btn-mp-hub-back" type="button" class="btn btn-sm btn-secondary">← Main Menu</button>
+            <div>
+              <h2 style="margin:0;">Multiplayer Setup</h2>
+              <p class="muted small" style="margin:2px 0 0;">Open a room (takes you to the Waiting Room with open slots, theme picker &amp; 10-song playlist), or join/spectate a live table.</p>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-mp-return-waiting" type="button" class="btn btn-sm btn-accent hidden">↩ Open Waiting Room</button>
+          </div>
+        </section>
+
+        <!-- OPEN DISCOVERABLE LOBBIES BROWSER -->
         <section id="public-lobbies-card" class="glass-card">
           <div class="lobby-header">
             <div>
-              <h2 style="margin:0;">🌍 Open Public Lobbies <span id="public-lobbies-count-badge" class="pill-badge" style="margin-left:6px;">Live</span></h2>
-              <p class="muted small" style="margin:3px 0 0;">Discover and join open games with one tap — no lobby code needed! Or create a closed lobby with a private code below.</p>
+              <h2 style="margin:0;">🌍 Open Public Rooms <span id="public-lobbies-count-badge" class="pill-badge" style="margin-left:6px;">Live</span></h2>
+              <p class="muted small" style="margin:3px 0 0;">Join an open room or spectate a live match with one tap.</p>
             </div>
             <div class="btn-row">
-              <button id="btn-quick-create-open" class="btn btn-xs btn-accent">🌍 Create Open Lobby</button>
+              <button id="btn-quick-create-open" class="btn btn-xs btn-accent">🌍 Open Room</button>
               <button id="btn-refresh-public-lobbies" class="btn btn-xs btn-secondary">↻ Refresh</button>
             </div>
           </div>
           <div id="public-lobbies-list" class="public-lobbies-grid">
-            <p class="muted small">Scanning for open discoverable lobbies...</p>
+            <p class="muted small">Scanning for open discoverable rooms...</p>
           </div>
         </section>
-      </div>
 
-      <div class="panel-grid two-col">
-        <section class="glass-card">
-          <h2>Host or Join 2–4 Player Lobby</h2>
-          <p class="muted small">Create an <strong>Open Lobby</strong> (discoverable, no code required) or a <strong>Closed Lobby</strong> (private 6-character code).</p>
+        <div class="panel-grid two-col">
+          <section class="glass-card">
+            <h2 style="margin-top:0;">Open a New Room</h2>
+            <p class="muted small">Open slots stay open until players join — inside the Waiting Room you can replace any open slot with a CPU bot, pick your theme, and build a shared match playlist (up to 10 songs).</p>
 
-          <div class="form-row">
-            <label for="mp-player-name">Your Gamer Name</label>
-            <input id="mp-player-name" type="text" maxlength="24" value="Player 1" />
-          </div>
-
-          <div class="form-row">
-            <label for="mp-server-url">Host IP / Lobby Server Address</label>
-            <div class="btn-row" style="gap:6px;flex-wrap:nowrap;">
-              <input id="mp-server-url" type="text" value="" placeholder="firebase://gogu-bde91 or 192.168.1.50:4785" style="flex:1;" />
-              <button id="btn-use-firebase-cloud" type="button" class="btn btn-xs btn-accent" title="Use Firebase Realtime Database (play online with friends anywhere, no server needed)">☁️ Cloud</button>
-            </div>
-          </div>
-
-          <div class="divider"></div>
-
-          <div class="mp-action-box">
-            <h3>Create a 2–4 Player Lobby</h3>
             <div class="form-row">
-              <label for="mp-lobby-name">Lobby Name (Optional — shown for Open Lobbies)</label>
+              <label for="mp-player-name">Your Gamer Name</label>
+              <input id="mp-player-name" type="text" maxlength="24" value="Player 1" />
+            </div>
+
+            <div class="form-row">
+              <label for="mp-lobby-name">Room Name (Optional)</label>
               <input id="mp-lobby-name" type="text" maxlength="40" placeholder="e.g. Chill 4P Table, Fast 50 HP Match..." />
             </div>
+
             <div class="form-row">
-              <label for="mp-max-players">Number of Players</label>
+              <label for="mp-max-players">Number of Table Slots</label>
               <select id="mp-max-players">
                 <option value="2">2 Players (1v1)</option>
                 <option value="3">3 Players</option>
                 <option value="4" selected>4 Players (Full Table)</option>
               </select>
             </div>
+
             <label class="checkbox-row">
-              <input type="checkbox" id="chk-mp-bot-fill" checked />
-              <span>Fill open seats with AI bots (if off, at least 2 humans must join)</span>
+              <input type="checkbox" id="chk-mp-bot-fill" />
+              <span>Start with open slots pre-filled by CPU bots (leave off to keep slots open for friends)</span>
             </label>
-            <div class="btn-row">
-              <button id="btn-host-open-room" class="btn btn-accent">🌍 Create Open Lobby (No Code)</button>
-              <button id="btn-host-room" class="btn btn-primary">🔒 Create Closed Lobby (Code)</button>
-              <button id="btn-android-share" class="btn btn-google" disabled>Share Invite</button>
+
+            <div class="btn-row" style="margin-top:12px;">
+              <button id="btn-host-open-room" class="btn btn-accent">🌍 Open Public Room</button>
+              <button id="btn-host-room" class="btn btn-primary">🔒 Open Private Room (Code)</button>
             </div>
-          </div>
 
-          <div class="divider"></div>
+            <details class="spotify-config-details" style="margin-top:12px;">
+              <summary class="muted small">Advanced: Server / LAN Address</summary>
+              <div class="form-row" style="margin-top:8px;">
+                <label for="mp-server-url">Host IP / Lobby Server Address</label>
+                <div class="btn-row" style="gap:6px;flex-wrap:nowrap;">
+                  <input id="mp-server-url" type="text" value="" placeholder="firebase://gogu-bde91 or 192.168.1.50:4785" style="flex:1;" />
+                  <button id="btn-use-firebase-cloud" type="button" class="btn btn-xs btn-accent">☁️ Cloud</button>
+                </div>
+              </div>
+            </details>
+          </section>
 
-          <div class="mp-action-box">
-            <h3>Join a Closed Lobby by Code</h3>
+          <section class="glass-card">
+            <h2 style="margin-top:0;">Join or Spectate by Code</h2>
             <div class="form-row">
-              <label for="mp-room-code">Lobby Code (or paste CODE@ip:port)</label>
-              <input id="mp-room-code" type="text" maxlength="48" placeholder="e.g. K7M4P9 or K7M4P9@192.168.1.50:4785" />
+              <label for="mp-room-code">Room Code (or paste CODE@ip:port)</label>
+              <input id="mp-room-code" type="text" maxlength="48" placeholder="e.g. K7M4P9" />
             </div>
-            <button id="btn-join-room" class="btn btn-primary">Join Closed Lobby</button>
-          </div>
-        </section>
-
-        <section class="glass-card">
-          <div class="lobby-header">
-            <h2>Active Lobby</h2>
             <div class="btn-row">
-              <span id="lobby-code-badge" class="room-code-badge">Not Connected</span>
-              <button id="btn-toggle-lobby-privacy" class="btn btn-xs btn-secondary hidden" title="Switch between Open (Discoverable) and Closed (Code Only)">🔒 Switch to Closed</button>
-              <button id="btn-copy-code" class="btn btn-xs btn-secondary hidden">Copy Code</button>
-              <button id="btn-copy-web-invite" class="btn btn-xs btn-accent hidden">Copy Friend Web Link</button>
-              <button id="btn-copy-invite" class="btn btn-xs btn-primary hidden">Copy LAN Invite</button>
-              <button id="btn-copy-public-invite" class="btn btn-xs btn-secondary hidden">Copy Public IP Invite</button>
-              <button id="btn-regen-code" class="btn btn-xs btn-secondary hidden">New Code</button>
+              <button id="btn-join-room" class="btn btn-primary">Join Room</button>
+              <button id="btn-spectate-room" class="btn btn-secondary">👁️ Spectate by Code</button>
             </div>
-          </div>
 
-          <div id="host-ip-card" class="host-ip-card">
-            <div class="host-ip-header">
-              <strong>Friend Web Link &amp; Joinable IPs</strong>
-              <button id="btn-refresh-ip" class="btn btn-xs btn-secondary">Refresh</button>
-            </div>
-            <div class="host-ip-row">
-              <span class="host-ip-label">Friend Web Link</span>
-              <code id="host-web-link-display" class="host-ip-value">Run Online Host for public link</code>
-              <button id="btn-copy-web-link" class="btn btn-xs btn-accent">Copy Link</button>
-            </div>
-            <div class="host-ip-row">
-              <span class="host-ip-label">Wi-Fi / LAN IP</span>
-              <code id="host-lan-ip-display" class="host-ip-value">Detecting...</code>
-              <button id="btn-copy-lan-ip" class="btn btn-xs btn-secondary">Copy IP</button>
-            </div>
-            <div class="host-ip-row">
-              <span class="host-ip-label">Public (Internet) IP</span>
-              <code id="host-public-ip-display" class="host-ip-value">Detecting...</code>
-              <button id="btn-copy-public-ip" class="btn btn-xs btn-secondary">Copy IP</button>
-            </div>
-            <p class="muted small" style="margin:4px 0 0;">Send the <strong>Friend Web Link</strong> so your friend can open Gogu in their browser from their house (no download or port-forwarding needed).</p>
-          </div>
+            <div class="divider"></div>
 
-          <div id="lobby-network-info" class="network-info muted small">
-            Create a lobby to generate a random 6-character code, or join with a friend's code.
-          </div>
-          <div id="lobby-rules-summary" class="info-banner" style="margin-top:8px;">
-            Active Rules: Classic Gogu (7 cards)
-          </div>
-
-          <div id="lobby-seats" class="lobby-seats">
-            <div class="lobby-seat"><div class="lobby-seat-top"><span>Seat 1 — Open</span></div></div>
-            <div class="lobby-seat"><div class="lobby-seat-top"><span>Seat 2 — Bot Fill</span></div></div>
-            <div class="lobby-seat"><div class="lobby-seat-top"><span>Seat 3 — Bot Fill</span></div></div>
-            <div class="lobby-seat"><div class="lobby-seat-top"><span>Seat 4 — Bot Fill</span></div></div>
-          </div>
-
-          <div class="lobby-theme-sync">
-            <label class="checkbox-row">
-              <input type="checkbox" id="chk-show-peer-themes" checked />
-              <span>Allow Shared Content (other players' custom themes, music &amp; profile photos)</span>
-            </label>
-            <div class="btn-row">
-              <button id="btn-sync-my-theme" class="btn btn-sm btn-secondary hidden">Re-sync My Theme</button>
-              <button id="btn-share-my-music-lobby" class="btn btn-sm btn-secondary hidden">Share My Music</button>
+            <div id="rejoinable-lobbies-card">
+              <div class="lobby-header">
+                <div>
+                  <h3 style="margin:0;">Rejoinable Rooms</h3>
+                  <p class="muted small" style="margin:2px 0 0;">Jump back into your seat if you left an online match.</p>
+                </div>
+                <div class="btn-row">
+                  <button id="btn-refresh-rejoinable" class="btn btn-xs btn-secondary">↻</button>
+                  <button id="btn-clear-rejoinable" class="btn btn-xs btn-danger">Clear</button>
+                </div>
+              </div>
+              <div id="rejoinable-lobbies-list" class="rejoinable-list" style="margin-top:8px;">
+                <p class="muted small">No left online rooms to rejoin right now.</p>
+              </div>
             </div>
-          </div>
-
-          <div class="btn-row" style="margin-top: 16px;">
-            <button id="btn-start-mp-match" class="btn btn-accent hidden">Start Match</button>
-            <button id="btn-leave-room" class="btn btn-danger hidden">Leave Lobby</button>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
+    </main>
 
-      <!-- REJOINABLE ONLINE LOBBIES MENU -->
-      <div class="panel-grid" style="margin-top: 14px;">
-        <section id="rejoinable-lobbies-card" class="glass-card">
-          <div class="lobby-header">
-            <div>
-              <h2 style="margin:0;">Rejoinable Lobbies</h2>
-              <p class="muted small" style="margin:3px 0 0;">Left or disconnected from an online game? Jump right back into your exact seat and hand.</p>
+    <!-- VIEW 2.2: MULTIPLAYER WAITING ROOM (Open Slots, Bot Replace, Theme Picker & 10-Song Playlist) -->
+    <main id="view-mp-waiting" class="view">
+      <div class="start-menu-wrap">
+        <section class="glass-card waiting-room-header">
+          <div>
+            <div class="btn-row" style="align-items:center; gap:8px;">
+              <h2 id="mp-waiting-title" style="margin:0;">Multiplayer Waiting Room</h2>
+              <span id="lobby-code-badge" class="room-code-badge">Not Connected</span>
             </div>
-            <div class="btn-row">
-              <button id="btn-refresh-rejoinable" class="btn btn-xs btn-secondary">Refresh Status</button>
-              <button id="btn-clear-rejoinable" class="btn btn-xs btn-danger">Clear List</button>
+            <div id="lobby-network-info" class="network-info muted small" style="margin-top:4px;">
+              Waiting for players to join open slots...
             </div>
           </div>
-          <div id="rejoinable-lobbies-list" class="rejoinable-list">
-            <p class="muted small">No left online lobbies to rejoin right now. If you leave or disconnect from an online game, it appears here so you can jump back in!</p>
+          <div class="btn-row">
+            <button id="btn-toggle-lobby-privacy" class="btn btn-xs btn-secondary hidden">🔒 Switch to Closed</button>
+            <button id="btn-copy-code" class="btn btn-xs btn-secondary hidden">Copy Code</button>
+            <button id="btn-copy-web-invite" class="btn btn-xs btn-accent hidden">Copy Web Link</button>
+            <button id="btn-copy-invite" class="btn btn-xs btn-primary hidden">Copy LAN Invite</button>
+            <button id="btn-copy-public-invite" class="btn btn-xs btn-secondary hidden">Copy Public IP</button>
+            <button id="btn-regen-code" class="btn btn-xs btn-secondary hidden">New Code</button>
+            <button id="btn-waiting-open-chat" type="button" class="btn btn-xs btn-secondary">💬 Room Chat</button>
+            <button id="btn-android-share" class="btn btn-xs btn-google" disabled>Share Invite</button>
+            <button id="btn-leave-room" class="btn btn-xs btn-danger">🚪 Leave Room</button>
           </div>
         </section>
+
+        <div class="panel-grid two-col">
+          <!-- LEFT COLUMN: OPEN SLOTS & BOT CONTROLS + THEME PICKER -->
+          <section class="glass-card">
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">1. Room Slots (Wait for Players or Replace with Bots)</h3>
+                <div id="lobby-rules-summary" class="muted small" style="margin-top:2px;">Active Rules: Classic Gogu (7 cards)</div>
+              </div>
+              <button id="btn-waiting-open-rules" type="button" class="btn btn-xs btn-secondary">⚙️ Rules</button>
+            </div>
+
+            <div id="lobby-seats" class="lobby-seats">
+              <div class="lobby-seat"><div class="lobby-seat-top"><span>Seat 1 — Open Slot</span></div></div>
+            </div>
+
+            <div class="btn-row" style="margin-top:14px;">
+              <button id="btn-start-mp-match" class="btn btn-accent btn-lg hidden" style="flex:1;">▶ Start Match</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">2. Your Match Theme (Locked Once Match Starts)</h3>
+                <p class="muted small" style="margin:2px 0 0;">Active Theme: <strong id="mp-active-theme-name">Classic Gogu</strong></p>
+              </div>
+              <button id="btn-sync-my-theme" class="btn btn-xs btn-secondary hidden">Re-sync</button>
+            </div>
+            <div id="mp-waiting-theme-picker" class="waiting-theme-picker"></div>
+
+            <div class="divider"></div>
+
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">3. Match Rules <span id="mp-rules-leader-tag" class="pill-badge" style="margin-left:6px;">Room Leader</span></h3>
+                <p class="muted small" style="margin:2px 0 0;">Room leader can edit rules here — all players see them for 10s before Turn 1.</p>
+              </div>
+              <span id="mp-rules-preset-badge" class="pill-badge">Classic Gogu</span>
+            </div>
+            <div id="mp-waiting-rules-editor" class="waiting-rules-editor"></div>
+
+            <div class="lobby-theme-sync" style="margin-top:12px;">
+              <label class="checkbox-row">
+                <input type="checkbox" id="chk-show-peer-themes" checked />
+                <span>Allow Shared Content (other players' themes, playlist music &amp; avatars)</span>
+              </label>
+              <button id="btn-share-my-music-lobby" class="btn btn-xs btn-secondary hidden">Share My Music</button>
+            </div>
+
+            <details class="spotify-config-details" style="margin-top:10px;">
+              <summary class="muted small">Invite Links &amp; LAN / Public IP Info</summary>
+              <div id="host-ip-card" class="host-ip-card" style="margin-top:8px;">
+                <div class="host-ip-header">
+                  <strong>Friend Web Link &amp; Joinable IPs</strong>
+                  <button id="btn-refresh-ip" class="btn btn-xs btn-secondary">Refresh</button>
+                </div>
+                <div class="host-ip-row">
+                  <span class="host-ip-label">Friend Web Link</span>
+                  <code id="host-web-link-display" class="host-ip-value">Run Online Host for public link</code>
+                  <button id="btn-copy-web-link" class="btn btn-xs btn-accent">Copy Link</button>
+                </div>
+                <div class="host-ip-row">
+                  <span class="host-ip-label">Wi-Fi / LAN IP</span>
+                  <code id="host-lan-ip-display" class="host-ip-value">Detecting...</code>
+                  <button id="btn-copy-lan-ip" class="btn btn-xs btn-secondary">Copy IP</button>
+                </div>
+                <div class="host-ip-row">
+                  <span class="host-ip-label">Public (Internet) IP</span>
+                  <code id="host-public-ip-display" class="host-ip-value">Detecting...</code>
+                  <button id="btn-copy-public-ip" class="btn btn-xs btn-secondary">Copy IP</button>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <!-- RIGHT COLUMN: SHARED MULTIPLAYER MATCH PLAYLIST QUEUE (MAX 10 SONGS) -->
+          <section class="glass-card">
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">4. Shared Match Music Playlist</h3>
+                <p class="muted small" style="margin:2px 0 0;">Any player can add songs to the match queue (maximum 10 songs per match). Add or remove songs before the match begins.</p>
+              </div>
+              <span id="mp-playlist-count" class="pill-badge">0 / 10 Songs</span>
+            </div>
+
+            <div class="playlist-add-controls">
+              <div class="inline-group">
+                <select id="mp-playlist-track-select" style="flex:1;"></select>
+                <button id="btn-mp-playlist-add" type="button" class="btn btn-xs btn-accent">+ Add to Queue</button>
+              </div>
+              <div class="btn-row" style="margin-top:8px;">
+                <label class="btn btn-xs btn-primary upload-label">
+                  + Upload Song to Room
+                  <input id="input-mp-playlist-upload" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.webm" class="hidden-file" />
+                </label>
+              </div>
+              <div class="inline-group" style="margin-top:8px;">
+                <input id="input-mp-playlist-spotify" type="text" placeholder="Or paste Spotify track / playlist link..." style="flex:1;" />
+                <button id="btn-mp-playlist-add-spotify" type="button" class="btn btn-xs btn-spotify">+ Spotify</button>
+              </div>
+            </div>
+
+            <div id="mp-playlist-list" class="playlist-queue-list">
+              <div class="empty-downloaded muted small">No songs in the room playlist yet (0 / 10). Add songs above so everyone listens together!</div>
+            </div>
+          </section>
+        </div>
       </div>
     </main>
 
@@ -661,7 +822,7 @@
             <div id="studio-preview-cards" class="studio-preview-cards"></div>
           </div>
           <div class="btn-row" style="margin-top: 14px;">
-            <button id="btn-apply-and-play" class="btn btn-accent">Back to Table &amp; Play</button>
+            <button id="btn-apply-and-play" class="btn btn-accent">Back to Main Menu</button>
           </div>
 
           <div class="divider"></div>
@@ -790,6 +951,60 @@
           <div id="room-music-list" class="music-list">
             <div class="empty-downloaded muted small">Join or host a lobby to see shared music from other players.</div>
           </div>
+
+          <div class="divider"></div>
+
+          <div class="spotify-panel">
+            <div class="studio-head" style="margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;color:#1DB954;">Spotify Music</h3>
+                <span id="spotify-status-badge" class="spotify-status-badge">Not Signed In</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btn-spotify-signin" class="btn btn-sm btn-spotify">Sign in with Spotify</button>
+                <button type="button" id="btn-spotify-signout" class="btn btn-sm btn-danger hidden">Sign Out</button>
+              </div>
+            </div>
+            <p class="muted small" style="margin:4px 0 10px;">
+              Sign into Spotify to browse and play your <strong>Playlists</strong> &amp; <strong>Liked Songs</strong>, or paste any Spotify playlist, album, or track link below to play right inside Gogu!
+            </p>
+
+            <div class="form-row" style="margin-bottom:8px;">
+              <label for="input-spotify-link">Play Any Spotify Track / Playlist Link (Works Instantly)</label>
+              <div class="inline-group">
+                <input id="input-spotify-link" type="text" placeholder="https://open.spotify.com/playlist/... or track link" style="flex:1;" />
+                <button type="button" id="btn-spotify-play-link" class="btn btn-sm btn-spotify">Play</button>
+              </div>
+            </div>
+
+            <div id="spotify-library-section" class="spotify-library-section hidden">
+              <div class="spotify-tabs-row">
+                <button type="button" class="btn btn-xs btn-secondary active" data-spotify-tab="playlists">My Playlists</button>
+                <button type="button" class="btn btn-xs btn-secondary" data-spotify-tab="liked">Liked Songs</button>
+                <button type="button" class="btn btn-xs btn-secondary" data-spotify-tab="search">Search</button>
+              </div>
+              <div class="inline-group" style="margin:8px 0;">
+                <input id="input-spotify-search" type="text" placeholder="Search songs or playlists on Spotify..." style="flex:1;" />
+                <button type="button" id="btn-spotify-search" class="btn btn-xs btn-spotify">Search</button>
+              </div>
+              <div id="spotify-library-list" class="spotify-list"></div>
+            </div>
+
+            <h4 style="margin:10px 0 6px;font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Recent Spotify Picks</h4>
+            <div id="spotify-recent-list" class="spotify-list"></div>
+
+            <details class="spotify-config-details">
+              <summary class="muted small">Spotify Sign-In Setup (Client ID)</summary>
+              <div class="form-row" style="margin-top:8px;">
+                <label for="input-spotify-client-id">Spotify Developer App Client ID</label>
+                <div class="inline-group">
+                  <input id="input-spotify-client-id" type="text" placeholder="Paste Spotify Client ID from developer.spotify.com" style="flex:1;" />
+                  <button type="button" id="btn-save-spotify-client-id" class="btn btn-xs btn-secondary">Save</button>
+                </div>
+                <span class="muted small">Add this Redirect URI in your Spotify Developer App: <code id="spotify-redirect-hint">https://playgogu.web.app/</code></span>
+              </div>
+            </details>
+          </div>
         </section>
       </div>
     </main>
@@ -808,7 +1023,15 @@
           <div id="google-signin-section">
             <h3>Sign In with Google</h3>
             <div class="btn-row" style="margin-bottom: 12px;">
-              <button id="btn-google-oauth" class="btn btn-google">Sign in with Google (OAuth)</button>
+              <button id="btn-google-oauth" class="btn btn-google-official" type="button">
+                <svg class="google-g-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/>
+                  <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.11z"/>
+                  <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+                </svg>
+                <span>Sign in with Google</span>
+              </button>
               <button id="btn-google-signout" class="btn btn-danger hidden">Sign Out</button>
             </div>
 
@@ -845,18 +1068,39 @@
 
         <section class="glass-card">
           <h2>Google Account Badges</h2>
-          <p class="muted small">Unlocked achievements are linked to your Google Account profile.</p>
+          <p class="muted small">Unlocked achievements are linked to your Google Account profile and trigger official Android badge notifications.</p>
+          <div class="notif-status-card">
+            <div>
+              <strong style="font-size:13px;">Android Badge Notifications</strong>
+              <div id="notif-permission-status" class="muted small" style="margin:2px 0 0;">Enable official notifications &amp; app icon badge dots for unlocked badges.</div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-enable-badge-notifs" type="button" class="btn btn-xs btn-accent">Enable Notifications</button>
+              <button id="btn-test-badge-notif" type="button" class="btn btn-xs btn-secondary">Test Badge</button>
+            </div>
+          </div>
           <div id="achievements-list" class="achievements-list"></div>
         </section>
       </div>
     </main>
   </div>
 
-  <!-- In-Game Chat Drawer -->
-  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="In-Game Chat">
+  <!-- Lobby / Match & Auto-Scaling Global Chat Drawer -->
+  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Lobby and Global Chat">
     <div class="chat-header">
-      <strong>Table Chat</strong>
+      <strong id="chat-drawer-title">Lobby / Match Chat</strong>
       <button id="btn-close-chat" class="icon-btn" title="Close Chat">×</button>
+    </div>
+    <div class="chat-mode-tabs" role="tablist" aria-label="Chat Scope">
+      <button type="button" id="btn-chat-tab-lobby" class="chat-mode-tab active" data-chat-mode="lobby">🏠 Lobby / Match <span id="chat-lobby-unread" class="unread-badge hidden">0</span></button>
+      <button type="button" id="btn-chat-tab-global" class="chat-mode-tab" data-chat-mode="global">🌍 Global Chat <span id="chat-global-unread" class="unread-badge hidden">0</span></button>
+    </div>
+    <div id="chat-context-bar" class="chat-context-bar">
+      <span id="chat-context-text" class="muted small">Private to players in your current room or match.</span>
+      <div id="global-channel-controls" class="global-channel-controls hidden">
+        <span id="global-channel-pill" class="pill-badge">Global #1 • 1/30</span>
+        <select id="global-channel-select" class="global-channel-select" aria-label="Select Global Chat Channel"></select>
+      </div>
     </div>
     <div id="chat-messages" class="chat-messages">
       <div class="muted small" style="text-align:center; padding: 14px 8px;">Say hi to the table!</div>
@@ -868,10 +1112,41 @@
       <button class="chat-quick-chip" data-quick-chat="GG!">GG!</button>
     </div>
     <form id="chat-form" class="chat-form">
-      <input id="chat-input" type="text" maxlength="220" placeholder="Type a message..." autocomplete="off" />
+      <input id="chat-input" type="text" maxlength="220" placeholder="Message lobby / match..." autocomplete="off" />
       <button type="submit" class="btn btn-sm btn-accent">Send</button>
     </form>
   </aside>
+
+  <!-- Official Google Sign-In Startup Prompt Modal (shown on app open before playing) -->
+  <div id="google-startup-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="google-startup-title">
+    <div class="modal-card google-startup-card">
+      <div class="google-startup-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="38" height="38">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.11z"/>
+          <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+        </svg>
+      </div>
+      <h2 id="google-startup-title" style="margin:6px 0 4px;">Sign in to Gogu with Google</h2>
+      <p class="muted" style="margin:0 0 14px;">
+        Sign in with your Google Account to save your gamer profile, earn official <strong>Android Badge Notifications</strong>, unlock card effects, and sync stats across devices.
+      </p>
+      <div class="google-startup-actions">
+        <button id="btn-startup-google-signin" type="button" class="btn btn-google-official btn-google-official-lg">
+          <svg class="google-g-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.02c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.27A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.11z"/>
+            <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.11C6.23 6.88 8.88 4.77 12 4.77z"/>
+          </svg>
+          <span>Sign in with Google</span>
+        </button>
+        <button id="btn-startup-continue-guest" type="button" class="btn btn-secondary">Continue as Guest</button>
+      </div>
+      <p class="muted small" style="margin:12px 0 0;">You can sign in or switch Google accounts anytime in the <strong>Google</strong> tab.</p>
+    </div>
+  </div>
 
   <!-- First-Launch Shared Content Modal -->
   <div id="shared-content-modal" class="modal hidden" role="dialog" aria-modal="true">
@@ -958,14 +1233,52 @@
     </div>
   </div>
 
+  <!-- Persistent Collapsible Spotify Mini-Player Dock (plays across Play Table & Menus) -->
+  <aside id="spotify-mini-dock" class="spotify-mini-dock hidden" aria-label="Spotify Player">
+    <div class="spotify-dock-head">
+      <div class="spotify-dock-meta">
+        <span class="spotify-dot"></span>
+        <strong id="spotify-dock-title">Spotify</strong>
+      </div>
+      <div class="btn-row" style="gap:6px;">
+        <button type="button" id="btn-spotify-dock-toggle" class="btn btn-xs btn-secondary">Minimize</button>
+        <button type="button" id="btn-spotify-dock-close" class="btn btn-xs btn-danger">×</button>
+      </div>
+    </div>
+    <div id="spotify-dock-iframe-wrap" class="spotify-dock-iframe-wrap"></div>
+  </aside>
+
   <audio id="gogu-music-audio" loop preload="auto"></audio>
   <div id="card-fx-layer" class="card-fx-layer" aria-hidden="true"></div>
+  <!-- 10-Second Theme-Matched Pre-Match Rules Showcase Overlay (Matches YOUR TURN! Popup Style) -->
+  <div id="match-rules-intro-overlay" class="rules-intro-overlay hidden" role="dialog" aria-live="polite" aria-label="Match Rules Preview">
+    <div id="rules-intro-bar" class="rules-intro-bar">
+      <div class="rules-intro-kicker" id="rules-intro-kicker">MATCH RULES • STARTING IN 10s</div>
+      <div class="rules-intro-title" id="rules-intro-title">CLASSIC GOGU</div>
+      <div class="rules-intro-specs" id="rules-intro-specs"></div>
+      <div class="rules-intro-chips" id="rules-intro-chips"></div>
+      <div class="rules-intro-progress-track">
+        <div id="rules-intro-progress-fill" class="rules-intro-progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="turn-sweep-notifier" class="turn-sweep-notifier hidden" aria-live="assertive" aria-atomic="true">
     <div class="turn-sweep-bar">
-      <div class="turn-sweep-title">YOUR TURN!</div>
+      <div id="turn-sweep-title" class="turn-sweep-title">YOUR TURN!</div>
       <div id="turn-sweep-sub" class="turn-sweep-sub">Match Color or Shape — or Draw a Card</div>
     </div>
   </div>
+  <!-- Official Android-Style Floating Badge Unlocked Notification Banner -->
+  <div id="badge-unlock-banner" class="badge-unlock-banner hidden" role="status" aria-live="polite" title="Tap to view Google Badges">
+    <div class="badge-banner-icon" aria-hidden="true">★</div>
+    <div class="badge-banner-body">
+      <div id="badge-banner-kicker" class="badge-banner-kicker">GOOGLE BADGE UNLOCKED</div>
+      <strong id="badge-banner-title" class="badge-banner-title">First Victory</strong>
+      <div id="badge-banner-sub" class="badge-banner-sub">Synced to your Google Account</div>
+    </div>
+  </div>
+
   <div id="toast-stack" class="toast-stack"></div>
 
   <script src="engine/constants.js"></script>
@@ -980,6 +1293,7 @@
   <script src="js/googleAccount.js"></script>
   <script src="js/sfx.js"></script>
   <script src="js/musicAndProfile.js"></script>
+  <script src="js/spotifyMusic.js"></script>
   <script src="js/themeStudio.js"></script>
   <script src="js/effectsMenu.js"></script>
   <script src="js/app.js"></script>

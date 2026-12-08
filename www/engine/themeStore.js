@@ -79,17 +79,17 @@
     // === CLASSIC (4) ===
     {
       id: 'classic-felt',
-      name: 'Classic Emerald Felt',
+      name: 'Gogu Promo Arena',
       category: 'Classic',
       author: 'Gogu Built-in',
       builtin: true,
       version: THEME_SCHEMA_VERSION,
-      tableBgColor: '#0b251c',
-      tableAccent: '#134e3a',
-      cardBorderColor: '#ffffff',
-      cardBackStyle: 'radial-gradient(circle at 30% 25%, #3b1d6c 0%, #140f2d 70%, #090714 100%)',
+      tableBgColor: '#050912',
+      tableAccent: '#0d2228',
+      cardBorderColor: '#1e293b',
+      cardBackStyle: 'radial-gradient(circle at 50% 46%, #182948 0%, #0b1324 58%, #050912 100%)',
       faceOverlayOpacity: 0.35,
-      palette: { crimson: '#E5484D', cobalt: '#2B7FFF', emerald: '#22C55E', amber: '#F59E0B', wild: '#9333EA' },
+      palette: { crimson: '#EF4444', cobalt: '#2B7FFF', emerald: '#22C55E', amber: '#F59E0B', wild: '#A855F7' },
       images: { cardBack: null, cardFace: null, tableMat: null, colorFaces: {}, shapes: {} },
     },
     {

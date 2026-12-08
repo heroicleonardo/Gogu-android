@@ -1,11 +1,10 @@
 (function (root) {
-  // Configure your Google Cloud OAuth 2.0 Client ID here (or set it inside the app's Google Account tab)
-  // Create a free OAuth Client ID at https://console.cloud.google.com/apis/credentials
+  // Firebase / Google Cloud OAuth 2.0 Web Client ID for Gogu (gogu-bde91)
   root.GOGU_GOOGLE_CONFIG = {
-    clientId: '',
+    clientId: '906539560513-mp3okrmcnb4a7ril4fbuj8gn0dchc4dq.apps.googleusercontent.com',
     appName: 'Gogu',
     companyName: 'CLI games',
     packageName: 'com.cligames.gogu',
-    scopes: 'openid email profile https://www.googleapis.com/auth/drive.appdata',
+    scopes: 'openid email profile',
   };
 })(window);
