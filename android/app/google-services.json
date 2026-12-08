@@ -23,6 +23,14 @@
           }
         },
         {
+          "client_id": "906539560513-etj9icbcj78irqvi8d1empljo5frm38o.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cligames.gogu",
+            "certificate_hash": "b5a629cb49a9ed6b889669d7f50e4989690a4d91"
+          }
+        },
+        {
           "client_id": "906539560513-mp3okrmcnb4a7ril4fbuj8gn0dchc4dq.apps.googleusercontent.com",
           "client_type": 3
         }
