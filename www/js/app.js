@@ -1164,13 +1164,25 @@
 
     const details = document.getElementById('google-details-box');
     if (details) {
+      const displayPic = g.picture || state.prefs.avatarDataUrl;
+      const displayName = g.name || state.prefs.displayName;
       details.innerHTML = `
+        <div class="account-kv" style="align-items:center;">
+          <span>Profile Photo</span>
+          <span style="display:inline-flex;align-items:center;gap:8px;">
+            <span class="avatar-sm" style="width:36px;height:36px;">${Media.renderAvatarHtml(displayName, displayPic)}</span>
+            <strong>${g.picture ? 'Google Photo Synced' : 'Using Avatar Preset'}</strong>
+          </span>
+        </div>
         <div class="account-kv"><span>Account Status</span><strong>${escapeHtml(g.mode)}</strong></div>
         <div class="account-kv"><span>Google Email</span><strong>${escapeHtml(g.email || 'Not signed in')}</strong></div>
-        <div class="account-kv"><span>Profile Name</span><strong>${escapeHtml(g.name || state.prefs.displayName)}</strong></div>
+        <div class="account-kv"><span>Profile Name</span><strong>${escapeHtml(displayName)}</strong></div>
         <div class="account-kv"><span>Google Player ID</span><strong>${escapeHtml(g.googleId)}</strong></div>
       `;
     }
+
+    const syncPhotoBtn = document.getElementById('btn-google-sync-photo');
+    if (syncPhotoBtn) syncPhotoBtn.classList.toggle('hidden', !g.signedIn);
 
     const signoutBtn = document.getElementById('btn-google-signout');
     if (signoutBtn) signoutBtn.classList.toggle('hidden', !g.signedIn);
@@ -1225,11 +1237,27 @@
     enableBtn.classList.toggle('btn-secondary', granted);
   }
 
-  async function applySignedInGoogleProfile(status) {
+  function isDefaultPresetAvatar(url) {
+    if (!url) return true;
+    return Array.isArray(Media.AVATAR_PRESETS) && Media.AVATAR_PRESETS.some((p) => p.url === url);
+  }
+
+  async function applySignedInGoogleProfile(status, forcePhoto = true) {
     state.googleStatus = status;
     const patch = {};
-    if (status.name) patch.displayName = status.name;
-    if (status.picture) patch.avatarDataUrl = status.picture;
+    if (status.name && (forcePhoto || state.prefs.displayName === 'Player 1')) {
+      patch.displayName = status.name;
+    }
+    if (status.picture) {
+      const cur = state.prefs.avatarDataUrl;
+      const shouldReplace = forcePhoto
+        || !cur
+        || isDefaultPresetAvatar(cur)
+        || (status.picture.startsWith('data:image/') && /^https?:\/\//i.test(String(cur)));
+      if (shouldReplace) {
+        patch.avatarDataUrl = status.picture;
+      }
+    }
     if (Object.keys(patch).length > 0) {
       await saveUserPrefs(patch);
       pushProfileToRoom();
@@ -3782,8 +3810,35 @@
   async function init() {
     await loadUserPrefs();
     state.googleStatus = await GoogleAcct.init((updated) => { state.googleStatus = updated; renderGoogleView(); });
-    if (state.googleStatus.signedIn && state.prefs.displayName === 'Player 1' && state.googleStatus.name) {
-      await saveUserPrefs({ displayName: state.googleStatus.name, avatarDataUrl: state.googleStatus.picture || state.prefs.avatarDataUrl });
+    if (state.googleStatus.signedIn) {
+      const initPatch = {};
+      if (state.prefs.displayName === 'Player 1' && state.googleStatus.name) {
+        initPatch.displayName = state.googleStatus.name;
+      }
+      if (
+        state.googleStatus.picture
+        && (
+          !state.prefs.avatarDataUrl
+          || isDefaultPresetAvatar(state.prefs.avatarDataUrl)
+          || (state.googleStatus.picture.startsWith('data:image/') && /^https?:\/\//i.test(String(state.prefs.avatarDataUrl)))
+        )
+      ) {
+        initPatch.avatarDataUrl = state.googleStatus.picture;
+      }
+      if (Object.keys(initPatch).length > 0) {
+        await saveUserPrefs(initPatch);
+      }
+      // On Android, automatically pull/cache Google profile photo as a crisp local data URL
+      if (
+        typeof GoogleAcct.syncGoogleProfilePhoto === 'function'
+        && (!state.googleStatus.picture || !state.googleStatus.picture.startsWith('data:image/'))
+      ) {
+        GoogleAcct.syncGoogleProfilePhoto().then(async (res) => {
+          if (res && res.ok && res.status && res.status.picture) {
+            await applySignedInGoogleProfile(res.status, false);
+          }
+        }).catch(() => {});
+      }
     }
     if (isFirebaseHostedOrigin()) {
       document.getElementById('mp-server-url').value = 'firebase://gogu-bde91';
@@ -3947,6 +4002,21 @@
       if (fromStartupModal) finishStartupGoogleGate();
     };
     document.getElementById('btn-google-oauth').addEventListener('click', () => triggerOfficialGoogleSignIn(false));
+    document.getElementById('btn-google-sync-photo')?.addEventListener('click', async () => {
+      showToast('Syncing Google profile photo...');
+      let res = typeof GoogleAcct.syncGoogleProfilePhoto === 'function'
+        ? await GoogleAcct.syncGoogleProfilePhoto()
+        : { ok: false };
+      if (!res || !res.ok || !res.status || !res.status.picture) {
+        res = await GoogleAcct.signInWithGoogleOAuth();
+      }
+      if (res && res.ok && res.status && res.status.picture) {
+        await applySignedInGoogleProfile(res.status, true);
+        showToast('Updated your Google profile photo!');
+      } else if (!res || !res.cancelled) {
+        showToast('Could not pull Google photo automatically — sign in with Google again or upload a photo in Profile.');
+      }
+    });
     document.getElementById('btn-startup-google-signin')?.addEventListener('click', () => triggerOfficialGoogleSignIn(true));
     document.getElementById('btn-startup-continue-guest')?.addEventListener('click', () => finishStartupGoogleGate());
     if (Notifs) {

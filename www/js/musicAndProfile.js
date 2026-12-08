@@ -94,7 +94,7 @@
 
   function renderAvatarHtml(name, avatarUrl) {
     if (avatarUrl) {
-      return `<img src="${avatarUrl}" alt="${(name || 'Player').replace(/"/g, '')}" class="avatar-img" draggable="false" />`;
+      return `<img src="${avatarUrl}" alt="${(name || 'Player').replace(/"/g, '')}" class="avatar-img" referrerpolicy="no-referrer" draggable="false" />`;
     }
     const initials = String(name || 'P').trim().slice(0, 2).toUpperCase() || 'P';
     return `<span>${initials}</span>`;

@@ -27,6 +27,7 @@
       email: '',
       name: '',
       picture: null,
+      pictureUrl: null,
       clientId: (root.GOGU_GOOGLE_CONFIG && root.GOGU_GOOGLE_CONFIG.clientId) || '',
       accessToken: null,
       lastCloudSyncAt: null,
@@ -50,6 +51,8 @@
       this.onChange = null;
       this._pendingNativeResolve = null;
       this._pendingNativeTimer = null;
+      this._pendingPhotoResolve = null;
+      this._pendingPhotoTimer = null;
     }
 
     async init(onChange) {
@@ -90,6 +93,7 @@
         email: this.data.email || '',
         name: this.data.name || '',
         picture: this.data.picture || null,
+        pictureUrl: this.data.pictureUrl || null,
         clientId: this.data.clientId || '',
         lastCloudSyncAt: this.data.lastCloudSyncAt || null,
         achievements: C.ACHIEVEMENTS.map((a) => ({
@@ -133,7 +137,11 @@
         || (jwt && (jwt.name || jwt.given_name))
         || (email ? email.split('@')[0] : 'Google Player')
       ).trim().slice(0, 24);
-      const picture = payload.picture || (jwt && jwt.picture) || this.data.picture || null;
+      const rawPictureUrl = payload.pictureUrl
+        || (typeof payload.picture === 'string' && /^https?:\/\//i.test(payload.picture) ? payload.picture : null)
+        || (jwt && jwt.picture)
+        || null;
+      const picture = payload.picture || rawPictureUrl || this.data.picture || null;
       const googleId = String(
         payload.googleId
         || (jwt && jwt.sub)
@@ -146,11 +154,86 @@
       this.data.email = email;
       this.data.name = name || 'Google Player';
       if (picture) this.data.picture = picture;
+      if (rawPictureUrl) this.data.pictureUrl = rawPictureUrl;
       await this.persist();
 
       const out = { ok: true, status: this.getStatus() };
       if (resolver) resolver(out);
       return out;
+    }
+
+    // Called from MainActivity.java when native Google photo download / sync completes
+    async handleNativeGooglePhotoResult(payload) {
+      if (this._pendingPhotoTimer) {
+        clearTimeout(this._pendingPhotoTimer);
+        this._pendingPhotoTimer = null;
+      }
+      const resolver = this._pendingPhotoResolve;
+      this._pendingPhotoResolve = null;
+
+      if (!payload || !payload.ok || !payload.picture) {
+        const res = {
+          ok: false,
+          error: (payload && payload.error) || 'Could not pull Google profile photo.',
+          status: this.getStatus(),
+        };
+        if (resolver) resolver(res);
+        return res;
+      }
+
+      this.data.picture = payload.picture;
+      if (payload.pictureUrl) this.data.pictureUrl = payload.pictureUrl;
+      if (payload.name && (!this.data.name || this.data.name === 'Google Player')) {
+        this.data.name = String(payload.name).trim().slice(0, 24);
+      }
+      await this.persist();
+
+      const out = { ok: true, status: this.getStatus() };
+      if (resolver) resolver(out);
+      return out;
+    }
+
+    syncGoogleProfilePhoto() {
+      if (!this.data.signedIn) {
+        return Promise.resolve({ ok: false, error: 'Sign in with Google first.' });
+      }
+      if (
+        hasNativeGoogleBridge()
+        && typeof window.GoguNativeGoogleSignIn.syncGooglePhoto === 'function'
+      ) {
+        if (this._pendingPhotoResolve) {
+          this._pendingPhotoResolve({ ok: false, cancelled: true });
+          this._pendingPhotoResolve = null;
+        }
+        if (this._pendingPhotoTimer) {
+          clearTimeout(this._pendingPhotoTimer);
+          this._pendingPhotoTimer = null;
+        }
+        const existingUrl = this.data.pictureUrl
+          || (typeof this.data.picture === 'string' && /^https?:\/\//i.test(this.data.picture) ? this.data.picture : '');
+        return new Promise((resolve) => {
+          this._pendingPhotoResolve = resolve;
+          this._pendingPhotoTimer = setTimeout(() => {
+            if (this._pendingPhotoResolve) {
+              const fn = this._pendingPhotoResolve;
+              this._pendingPhotoResolve = null;
+              fn({ ok: false, error: 'Google photo sync timed out.', status: this.getStatus() });
+            }
+          }, 12000);
+          try {
+            window.GoguNativeGoogleSignIn.syncGooglePhoto(this.data.clientId || '', existingUrl || '');
+          } catch (err) {
+            clearTimeout(this._pendingPhotoTimer);
+            this._pendingPhotoTimer = null;
+            this._pendingPhotoResolve = null;
+            resolve({ ok: false, error: err.message || 'Could not sync Google photo.' });
+          }
+        });
+      }
+      return Promise.resolve({
+        ok: Boolean(this.data.picture),
+        status: this.getStatus(),
+      });
     }
 
     // Triggers native Android Credential Manager (or Android Google Account Picker)
@@ -370,6 +453,8 @@
       this.data.signedIn = false;
       this.data.provider = 'none';
       this.data.accessToken = null;
+      this.data.picture = null;
+      this.data.pictureUrl = null;
       await this.persist();
       return this.getStatus();
     }
