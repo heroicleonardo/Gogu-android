@@ -840,7 +840,16 @@ html, body {
 }
 
 .panel-grid.two-col {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.start-menu-wrap > .panel-grid {
+  padding: 0;
+  max-width: 100%;
+}
+
+.panel-grid > * {
+  min-width: 0;
 }
 
 .glass-card {
@@ -849,6 +858,8 @@ html, body {
   border-radius: 16px;
   padding: 20px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-card h2 { margin: 0 0 10px; font-size: 20px; }
@@ -879,6 +890,14 @@ input[type="text"], select {
   border-radius: 8px;
   font-size: 13px;
   outline: none;
+  max-width: 100%;
+  min-width: 0;
+}
+
+select option,
+select optgroup {
+  background-color: #0f172a;
+  color: #f8fafc;
 }
 
 input[type="text"]:focus, select:focus {
@@ -888,9 +907,15 @@ input[type="text"]:focus, select:focus {
 .inline-group {
   display: flex;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.inline-group select { flex: 1; }
+.inline-group select,
+.inline-group input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* Lobby */
@@ -4548,40 +4573,17 @@ body.in-play-mode .spotify-mini-dock {
 }
 
 .waiting-theme-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 8px;
-  max-height: 220px;
-  overflow-y: auto;
-  padding-right: 2px;
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
 
-.waiting-theme-btn {
+.waiting-theme-dropdown-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  color: #f1f5f9;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
-}
-
-.waiting-theme-btn:hover {
-  border-color: rgba(251, 191, 36, 0.65);
-  background: rgba(255, 255, 255, 0.09);
-}
-
-.waiting-theme-btn.active {
-  border-color: #fbbf24;
-  background: rgba(251, 191, 36, 0.2);
-  color: #fef3c7;
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .waiting-theme-swatch {
@@ -4592,10 +4594,44 @@ body.in-play-mode .spotify-mini-dock {
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
-.waiting-theme-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.waiting-theme-swatch-lg {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.waiting-select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(8, 15, 28, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.waiting-select:hover:not(:disabled) {
+  border-color: rgba(251, 191, 36, 0.7);
+}
+
+.waiting-select:focus {
+  border-color: #fbbf24;
+  outline: none;
+}
+
+.waiting-select:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.waiting-theme-select {
+  flex: 1;
 }
 
 .playlist-add-controls {
@@ -4669,61 +4705,263 @@ body.in-play-mode .spotify-mini-dock {
   .mode-entry-card {
     padding: 14px 16px;
   }
-  .waiting-theme-picker {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
-/* Waiting Room Inline Match Rules Editor */
+/* Waiting Room Compact Dropdown Match Rules Editor */
 .waiting-rules-editor {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.waiting-rules-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  width: 100%;
 }
 
-.waiting-rules-row {
+.waiting-rule-field {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
-.waiting-rules-row-label {
-  font-size: 11px;
+.waiting-rule-field-label {
+  font-size: 10.5px;
   font-weight: 800;
   color: #94a3b8;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.waiting-rules-dropdown {
   width: 100%;
-  margin-top: 2px;
+  border-radius: 10px;
+  background: rgba(8, 15, 28, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
 }
 
-.waiting-rule-pill {
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
-  color: #cbd5e1;
-  font-size: 11.5px;
-  font-weight: 700;
+.waiting-rules-dropdown[open] {
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.waiting-rules-dropdown-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
 }
 
-.waiting-rule-pill:hover:not(:disabled) {
-  border-color: rgba(251, 191, 36, 0.65);
-  color: #ffffff;
+.waiting-rules-dropdown-summary::-webkit-details-marker {
+  display: none;
 }
 
-.waiting-rule-pill.active {
-  background: rgba(251, 191, 36, 0.22);
-  border-color: #fbbf24;
-  color: #fef3c7;
+.waiting-rules-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
-.waiting-rule-pill:disabled {
-  opacity: 0.72;
+.waiting-rules-summary-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.waiting-rules-chevron {
+  font-size: 14px;
+  color: #cbd5e1;
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+
+.waiting-rules-dropdown[open] .waiting-rules-chevron {
+  transform: rotate(180deg);
+  color: #fbbf24;
+}
+
+.waiting-rules-dropdown-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.waiting-house-rule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.waiting-house-rule-item.active {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.waiting-house-rule-item.readonly {
   cursor: default;
+  opacity: 0.85;
+}
+
+.waiting-house-rule-item input[type="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: #fbbf24;
+}
+
+.waiting-house-rule-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.waiting-house-rule-text strong {
+  font-size: 12px;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+
+.waiting-house-rule-text .small {
+  font-size: 11px;
+  margin: 0;
+  line-height: 1.3;
+}
+
+/* Responsive Device Fit for Waiting Rooms & Panels */
+@media (max-width: 860px) {
+  .panel-grid.two-col {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .panel-grid {
+    padding: 12px;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .glass-card {
+    padding: 14px;
+    border-radius: 13px;
+  }
+  .glass-card h2 {
+    font-size: 17px;
+  }
+  .glass-card h3 {
+    font-size: 13px;
+  }
+  .divider {
+    margin: 12px 0;
+  }
+  .waiting-room-header {
+    padding: 12px;
+    gap: 8px;
+  }
+  .waiting-room-header .btn-row {
+    width: 100%;
+  }
+  .waiting-room-header .btn-lg {
+    flex: 1 1 160px;
+  }
+  .studio-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .player-count-picker {
+    gap: 6px;
+  }
+  .count-choice-btn {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+  .waiting-select {
+    padding: 7px 8px;
+    font-size: 12.5px;
+  }
+  .waiting-rules-dropdown-body {
+    grid-template-columns: 1fr;
+    max-height: 210px;
+  }
+  .playlist-queue-list {
+    max-height: 220px;
+  }
+}
+
+@media (max-width: 420px) {
+  .start-menu-wrap {
+    padding: 8px;
+    gap: 8px;
+  }
+  .glass-card {
+    padding: 11px;
+  }
+  .waiting-rules-select-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .waiting-select {
+    font-size: 12px;
+    padding: 6px 7px;
+  }
+  .inline-group {
+    flex-wrap: wrap;
+  }
+  .inline-group > select,
+  .inline-group > input[type="text"] {
+    flex: 1 1 160px;
+  }
+}
+
+@media (max-height: 540px) and (min-width: 600px) {
+  .start-menu-wrap {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .glass-card {
+    padding: 12px;
+  }
+  .waiting-room-header {
+    padding: 10px 12px;
+  }
+  .waiting-rules-select-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .playlist-queue-list {
+    max-height: 170px;
+  }
 }
 
 /* 10-Second Theme-Matched Pre-Match Rules Showcase (Matches YOUR TURN! Sweep Style) */

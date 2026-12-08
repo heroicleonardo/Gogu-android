@@ -118,6 +118,7 @@
     lastNotifiedTurnKey: null,
     lastNotifiedRoundKey: null,
     turnSweepTimer: null,
+    waitingHouseRulesOpen: {},
     rulesIntro: {
       active: false,
       deadlineMs: null,
@@ -356,104 +357,197 @@
     if (!wrap) return;
     wrap.innerHTML = '';
 
-    const addRow = (labelText) => {
-      const row = document.createElement('div');
-      row.className = 'waiting-rules-row';
-      if (labelText) {
-        const lbl = document.createElement('div');
-        lbl.className = 'waiting-rules-row-label';
-        lbl.textContent = labelText;
-        row.appendChild(lbl);
+    const grid = document.createElement('div');
+    grid.className = 'waiting-rules-select-grid';
+
+    const makeSelectField = (labelText, options, currentValue, onSelect) => {
+      const field = document.createElement('label');
+      field.className = 'waiting-rule-field';
+      const lbl = document.createElement('span');
+      lbl.className = 'waiting-rule-field-label';
+      lbl.textContent = labelText;
+      const sel = document.createElement('select');
+      sel.className = 'waiting-select';
+      sel.disabled = !canEdit;
+      for (const opt of options) {
+        const o = document.createElement('option');
+        o.value = String(opt.value);
+        o.textContent = opt.label;
+        if (String(opt.value) === String(currentValue)) o.selected = true;
+        sel.appendChild(o);
       }
-      wrap.appendChild(row);
-      return row;
+      if (canEdit) {
+        sel.addEventListener('change', () => onSelect(sel.value));
+      }
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      return field;
     };
 
-    const presetRow = addRow('Presets');
-    for (const preset of Object.values(C.RULE_PRESETS)) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `waiting-rule-pill ${presetName === preset.name ? 'active' : ''}`;
-      btn.textContent = preset.name;
-      btn.disabled = !canEdit;
-      if (canEdit) btn.addEventListener('click', () => onChange({ ...preset.rules }));
-      presetRow.appendChild(btn);
+    // 1. Rule Preset dropdown
+    const presetEntries = Object.entries(C.RULE_PRESETS);
+    const presetOptions = presetEntries.map(([key, p]) => ({ value: key, label: p.name }));
+    const matchedPreset = presetEntries.find(([, p]) => p.name === presetName);
+    const activePresetKey = matchedPreset ? matchedPreset[0] : '__custom__';
+    if (!matchedPreset) {
+      presetOptions.push({ value: '__custom__', label: 'Custom Rules' });
     }
+    grid.appendChild(makeSelectField('Rule Preset', presetOptions, activePresetKey, (val) => {
+      if (val === '__custom__') return;
+      const preset = C.RULE_PRESETS[val];
+      if (preset) onChange({ ...preset.rules });
+    }));
 
-    const coreRow = addRow('Cards, Health & Round Damage');
-    for (const sz of [5, 7, 10]) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `waiting-rule-pill ${r.startingHandSize === sz ? 'active' : ''}`;
-      btn.textContent = `${sz} Cards`;
-      btn.disabled = !canEdit;
-      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, startingHandSize: sz }));
-      coreRow.appendChild(btn);
-    }
-    for (const hp of [50, 100, 150, 200]) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `waiting-rule-pill ${r.startingHp === hp ? 'active' : ''}`;
-      btn.textContent = `${hp} HP`;
-      btn.disabled = !canEdit;
-      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, startingHp: hp }));
-      coreRow.appendChild(btn);
-    }
-    for (const dmg of [10, 25, 50]) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `waiting-rule-pill ${r.roundDamage === dmg ? 'active' : ''}`;
-      btn.textContent = `-${dmg} HP/win`;
-      btn.disabled = !canEdit;
-      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, roundDamage: dmg }));
-      coreRow.appendChild(btn);
-    }
+    // 2. Starting Cards dropdown
+    const cardSizes = [5, 7, 10];
+    if (!cardSizes.includes(r.startingHandSize)) cardSizes.push(r.startingHandSize);
+    cardSizes.sort((a, b) => a - b);
+    grid.appendChild(makeSelectField(
+      'Starting Cards',
+      cardSizes.map((sz) => ({ value: sz, label: `${sz} Cards` })),
+      r.startingHandSize,
+      (val) => onChange({ ...r, startingHandSize: Number(val) })
+    ));
 
-    const houseRow = addRow('House Rules');
+    // 3. Starting Health (HP) dropdown
+    const hpChoices = [50, 100, 150, 200];
+    if (!hpChoices.includes(r.startingHp)) hpChoices.push(r.startingHp);
+    hpChoices.sort((a, b) => a - b);
+    grid.appendChild(makeSelectField(
+      'Starting Health',
+      hpChoices.map((hp) => ({ value: hp, label: `♥ ${hp} HP` })),
+      r.startingHp,
+      (val) => onChange({ ...r, startingHp: Number(val) })
+    ));
+
+    // 4. Round Damage dropdown
+    const dmgChoices = [10, 25, 50];
+    if (!dmgChoices.includes(r.roundDamage)) dmgChoices.push(r.roundDamage);
+    dmgChoices.sort((a, b) => a - b);
+    grid.appendChild(makeSelectField(
+      'Round Damage',
+      dmgChoices.map((dmg) => ({ value: dmg, label: `-${dmg} HP / win` })),
+      r.roundDamage,
+      (val) => onChange({ ...r, roundDamage: Number(val) })
+    ));
+
+    wrap.appendChild(grid);
+
+    // 5. House Rules collapsible dropdown section
+    const activeHouseCount = C.RULE_DEFINITIONS.filter((def) => Boolean(r[def.key])).length;
+    const details = document.createElement('details');
+    details.className = 'waiting-rules-dropdown';
+    if (state.waitingHouseRulesOpen[containerId]) details.open = true;
+    details.addEventListener('toggle', () => {
+      state.waitingHouseRulesOpen[containerId] = details.open;
+    });
+
+    const summary = document.createElement('summary');
+    summary.className = 'waiting-rules-dropdown-summary';
+    summary.innerHTML = `
+      <span class="waiting-rules-summary-title">House Rules <span class="waiting-rules-summary-count">${activeHouseCount} / ${C.RULE_DEFINITIONS.length} active</span></span>
+      <span class="waiting-rules-chevron" aria-hidden="true">▾</span>
+    `;
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'waiting-rules-dropdown-body';
     for (const def of C.RULE_DEFINITIONS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      const active = Boolean(r[def.key]);
-      btn.className = `waiting-rule-pill ${active ? 'active' : ''}`;
-      btn.textContent = def.name;
-      btn.title = def.desc;
-      btn.disabled = !canEdit;
-      if (canEdit) btn.addEventListener('click', () => onChange({ ...r, [def.key]: !active }));
-      houseRow.appendChild(btn);
+      const row = document.createElement('label');
+      row.className = `waiting-house-rule-item ${r[def.key] ? 'active' : ''} ${canEdit ? '' : 'readonly'}`;
+      row.title = def.desc;
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = Boolean(r[def.key]);
+      chk.disabled = !canEdit;
+      if (canEdit) {
+        chk.addEventListener('change', () => onChange({ ...r, [def.key]: chk.checked }));
+      }
+      const txt = document.createElement('div');
+      txt.className = 'waiting-house-rule-text';
+      txt.innerHTML = `<strong>${escapeHtml(def.name)}</strong><span class="muted small">${escapeHtml(def.desc)}</span>`;
+      row.appendChild(chk);
+      row.appendChild(txt);
+      body.appendChild(row);
     }
+    details.appendChild(body);
+    wrap.appendChild(details);
   }
 
   function renderWaitingThemePickers() {
     const allThemes = studioController ? studioController.getAllThemes() : Themes.PRESET_THEMES;
-    const activeId = state.activeTheme ? state.activeTheme.id : Themes.PRESET_THEMES[0].id;
+    const activeTheme = state.activeTheme || Themes.PRESET_THEMES[0];
+    const activeId = activeTheme.id;
+    const activeSwatch = activeTheme.cardBackStyle || (activeTheme.palette && activeTheme.palette.crimson) || '#2B7FFF';
     const soloName = document.getElementById('solo-active-theme-name');
     const mpName = document.getElementById('mp-active-theme-name');
-    if (soloName) soloName.textContent = state.activeTheme ? state.activeTheme.name : 'Classic Gogu';
-    if (mpName) mpName.textContent = state.activeTheme ? state.activeTheme.name : 'Classic Gogu';
+    if (soloName) soloName.textContent = activeTheme.name;
+    if (mpName) mpName.textContent = activeTheme.name;
+
+    const builtinThemes = allThemes.filter((t) => t.builtin !== false);
+    const customThemes = allThemes.filter((t) => t.builtin === false);
 
     for (const id of ['solo-theme-picker', 'mp-waiting-theme-picker']) {
       const wrap = document.getElementById(id);
       if (!wrap) continue;
       wrap.innerHTML = '';
-      for (const th of allThemes) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `waiting-theme-btn ${th.id === activeId ? 'active' : ''}`;
-        const sw = th.cardBackStyle || (th.palette && th.palette.crimson) || '#2B7FFF';
-        btn.innerHTML = `<span class="waiting-theme-swatch" style="background:${sw};"></span><span class="waiting-theme-name">${escapeHtml(th.name)}</span>`;
-        btn.addEventListener('click', async () => {
-          if (state.currentView === 'table') return showToast('Choose your theme in the waiting room before the match starts!');
-          if (studioController && typeof studioController.selectThemeById === 'function') {
-            await studioController.selectThemeById(th.id);
-          } else {
-            state.activeTheme = th;
-            pushMyThemeToRoom();
-          }
-          renderWaitingThemePickers();
-          showToast(`Selected "${th.name}" theme for this match!`);
-        });
-        wrap.appendChild(btn);
+
+      const row = document.createElement('div');
+      row.className = 'waiting-theme-dropdown-row';
+
+      const swatch = document.createElement('span');
+      swatch.className = 'waiting-theme-swatch waiting-theme-swatch-lg';
+      swatch.style.background = activeSwatch;
+      swatch.setAttribute('aria-hidden', 'true');
+
+      const sel = document.createElement('select');
+      sel.className = 'waiting-select waiting-theme-select';
+      sel.setAttribute('aria-label', 'Select Match Theme');
+
+      const appendGroup = (label, list) => {
+        if (!list.length) return;
+        const grp = document.createElement('optgroup');
+        grp.label = label;
+        for (const th of list) {
+          const opt = document.createElement('option');
+          opt.value = th.id;
+          opt.textContent = th.name;
+          if (th.id === activeId) opt.selected = true;
+          grp.appendChild(opt);
+        }
+        sel.appendChild(grp);
+      };
+
+      if (customThemes.length) {
+        appendGroup('Built-in Themes', builtinThemes);
+        appendGroup('Custom & Saved Themes', customThemes);
+      } else {
+        for (const th of allThemes) {
+          const opt = document.createElement('option');
+          opt.value = th.id;
+          opt.textContent = th.name;
+          if (th.id === activeId) opt.selected = true;
+          sel.appendChild(opt);
+        }
       }
+
+      sel.addEventListener('change', async () => {
+        if (state.currentView === 'table') return showToast('Choose your theme in the waiting room before the match starts!');
+        const chosen = allThemes.find((t) => t.id === sel.value);
+        if (!chosen) return;
+        if (studioController && typeof studioController.selectThemeById === 'function') {
+          await studioController.selectThemeById(chosen.id);
+        } else {
+          state.activeTheme = chosen;
+          pushMyThemeToRoom();
+        }
+        renderWaitingThemePickers();
+        showToast(`Selected "${chosen.name}" theme for this match!`);
+      });
+
+      row.appendChild(swatch);
+      row.appendChild(sel);
+      wrap.appendChild(row);
     }
   }
 
