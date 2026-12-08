@@ -30,6 +30,8 @@
     mpPlayerCount: 4,
     mpFillWithBots: true,
     hasActiveMatch: false,
+    spectating: false,
+    spectatorOnly: false,
     soloGame: null,
     soloBotTimer: null,
     soloNextRoundTimer: null,
@@ -146,8 +148,101 @@
       .replace(/"/g, '&quot;');
   }
 
+  function closeTableMenuDropdown() {
+    const dd = document.getElementById('table-menu-dropdown');
+    const btn = document.getElementById('btn-table-menu-toggle');
+    if (dd) dd.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function updateTableMenuUi() {
+    const specBtn = document.getElementById('btn-table-menu-spectate');
+    if (!specBtn) return;
+    if (state.spectatorOnly || (state.publicView && state.publicView.isSpectatorView)) {
+      specBtn.classList.add('hidden');
+    } else {
+      specBtn.classList.remove('hidden');
+      specBtn.textContent = state.spectating ? '🎮 Resume Playing' : '👁️ Spectate Match';
+    }
+  }
+
+  function toggleTableMenuDropdown(force) {
+    const dd = document.getElementById('table-menu-dropdown');
+    const btn = document.getElementById('btn-table-menu-toggle');
+    if (!dd || !btn) return;
+    const willOpen = typeof force === 'boolean' ? force : dd.classList.contains('hidden');
+    updateTableMenuUi();
+    dd.classList.toggle('hidden', !willOpen);
+    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+
+  function setSpectateMode(enable) {
+    const wantSpec = Boolean(enable);
+    closeTableMenuDropdown();
+    if (state.mode === 'solo' && state.soloGame) {
+      state.spectating = wantSpec;
+      state.spectatorOnly = false;
+      const p0 = state.soloGame.players[0];
+      if (p0) {
+        p0.isBot = wantSpec;
+        p0.name = wantSpec ? `${state.prefs.displayName || 'You'} (Spectating)` : (state.prefs.displayName || 'You');
+      }
+      if (wantSpec) clearTurnTimer();
+      state.publicView = Engine.getPublicStateForPlayer(state.soloGame, 0);
+      const badge = document.getElementById('match-mode-badge');
+      if (badge) badge.textContent = wantSpec ? `👁️ Spectating (${state.soloGame.players.length}P CPU)` : `Solo (${state.soloGame.players.length}P)`;
+      renderTable();
+      updateTableMenuUi();
+      scheduleSoloBots();
+      showToast(wantSpec ? '👁️ Spectate Mode ON — AI bot is playing your seat!' : '🎮 Back in control — you are playing again!');
+      return;
+    }
+
+    if (state.mode === 'multiplayer' && state.mp.ws && state.mp.ws.readyState === 1 && state.mp.roomCode && !state.spectatorOnly) {
+      state.spectating = wantSpec;
+      state.mp.ws.send(JSON.stringify({ type: 'set_spectate', spectating: wantSpec }));
+      if (wantSpec) clearTurnTimer();
+      updateTableMenuUi();
+      renderTable();
+      showToast(wantSpec ? '👁️ Switched to Spectate Mode — AI bot covering your seat!' : '🎮 Resuming your seat in the match!');
+    }
+  }
+
+  function leaveCurrentMatch() {
+    closeTableMenuDropdown();
+    clearTurnTimer();
+    clearSoloTimer();
+    document.getElementById('winner-modal')?.classList.add('hidden');
+    if (state.mode === 'multiplayer') {
+      const wasSpecOnly = state.spectatorOnly;
+      state.spectating = false;
+      state.spectatorOnly = false;
+      state.hasActiveMatch = false;
+      disconnectMultiplayer(wasSpecOnly);
+      if (wasSpecOnly) showToast('Left spectated match.');
+      switchView('menu');
+      return;
+    }
+    state.spectating = false;
+    state.spectatorOnly = false;
+    state.hasActiveMatch = false;
+    state.soloGame = null;
+    state.publicView = null;
+    switchView('menu');
+    showToast('Left match.');
+  }
+
+  function startSoloSpectate() {
+    startSoloMatch(false, true);
+    setSpectateMode(true);
+  }
+
   function switchView(viewId) {
     state.currentView = viewId;
+    closeTableMenuDropdown();
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('in-play-mode', viewId === 'table');
+    }
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewId);
     });
@@ -160,7 +255,7 @@
       window.GoguSpotify.renderDock();
     }
     if (viewId === 'menu') renderStartMenuUi();
-    else if (viewId === 'table' && state.publicView) renderTable();
+    else if (viewId === 'table' && state.publicView) { updateTableMenuUi(); renderTable(); }
     else if (viewId === 'multiplayer') { refreshHostNetworkInfo(false); startWatchingPublicLobbies(); refreshPublicLobbies(false); renderRejoinableLobbiesUi(); refreshRejoinableLobbiesStatus(); }
     else if (viewId === 'rules') renderRulesUi();
     else if (viewId === 'leaderboard') refreshLeaderboardAndHistory();
@@ -1403,6 +1498,8 @@
     if (state.mode === 'multiplayer') disconnectMultiplayer(true);
     state.mode = 'solo';
     state.hasActiveMatch = true;
+    state.spectating = false;
+    state.spectatorOnly = false;
     state.lastWinnerAnnounced = null;
     state.lastNotifiedTurnKey = null;
     state.lastNotifiedRoundKey = null;
@@ -1995,14 +2092,23 @@
     const me = view.players[meIdx];
     const myHp = typeof me.hp === 'number' ? me.hp : 100;
     const myMaxHp = me.maxHp || (view.rules && view.rules.startingHp) || 100;
-    const isSpectator = Boolean(me.eliminated || myHp <= 0);
+    const isKnockedOut = Boolean(me.eliminated || myHp <= 0);
+    const isSpectator = Boolean(isKnockedOut || state.spectating || state.spectatorOnly || view.isSpectatorView);
+    if (isSpectator) {
+      drawBtn.disabled = true;
+      drawBtn.classList.remove('highlight');
+    }
+    if (isSpectator && view.phase === 'playing') {
+      banner.className = 'turn-banner';
+      banner.textContent = `👁️ Spectating Round ${view.roundNumber || 1} — ${view.players[view.currentPlayer].name}'s Turn...`;
+    }
     document.getElementById('self-avatar').innerHTML = Media.renderAvatarHtml(me.name, state.prefs.avatarDataUrl);
-    document.getElementById('self-name').textContent = me.name;
+    document.getElementById('self-name').textContent = (state.spectatorOnly || view.isSpectatorView) ? 'Spectator' : me.name;
     const selfRoundPill = document.getElementById('self-round-pill');
     if (selfRoundPill) selfRoundPill.textContent = `Round ${view.roundNumber || 1}`;
     const selfHpText = document.getElementById('self-hp-text');
     const selfHpFill = document.getElementById('self-hp-fill');
-    if (selfHpText) selfHpText.textContent = myHp > 0 ? `♥ ${myHp} / ${myMaxHp} HP` : '💀 0 HP (WATCHING)';
+    if (selfHpText) selfHpText.textContent = (state.spectatorOnly || view.isSpectatorView) ? '👁️ SPECTATING' : (myHp > 0 ? `♥ ${myHp} / ${myMaxHp} HP` : '💀 0 HP (WATCHING)');
     if (selfHpFill) {
       selfHpFill.style.width = `${Math.max(0, Math.min(100, Math.round((myHp / myMaxHp) * 100)))}%`;
       selfHpFill.className = `hp-bar-fill ${getHpColorClass(myHp, myMaxHp)}`;
@@ -2013,7 +2119,7 @@
     document.getElementById('btn-call-gogu').disabled = isSpectator || !(view.phase === 'playing' && !me.calledGogu && (me.cardCount === 1 || (me.cardCount === 2 && myTurn)));
     document.getElementById('btn-pass-draw').classList.toggle('hidden', isSpectator || !(myTurn && view.drawnPlayableCardId && !(view.rules && view.rules.forcePlayDrawn)));
     const leaveOnlineTableBtn = document.getElementById('btn-leave-online-table');
-    if (leaveOnlineTableBtn) leaveOnlineTableBtn.classList.toggle('hidden', !(state.mode === 'multiplayer' && state.mp.roomCode));
+    if (leaveOnlineTableBtn) leaveOnlineTableBtn.classList.add('hidden');
 
     const handEl = document.getElementById('player-hand');
     handEl.innerHTML = '';
@@ -2023,7 +2129,35 @@
     if (isSpectator && view.phase !== 'finished') {
       const specBox = document.createElement('div');
       specBox.className = 'spectator-hand-box';
-      specBox.innerHTML = `<strong>👁️ You Were Knocked Out (0 / ${myMaxHp} HP) — Watching Live!</strong><span class="muted small">Watch the remaining players battle until one survivor has HP left. Everyone returns at ${myMaxHp} HP when the whole new game starts!</span>`;
+      const titleText = isKnockedOut
+        ? `👁️ You Were Knocked Out (0 / ${myMaxHp} HP) — Spectating Live!`
+        : ((state.spectatorOnly || view.isSpectatorView)
+          ? '👁️ Spectating Live Online Match'
+          : '👁️ Spectating Live Match — AI Bot Covering Your Seat');
+      const subText = isKnockedOut
+        ? `Watch the remaining players battle until one survivor has HP left.`
+        : ((state.spectatorOnly || view.isSpectatorView)
+          ? 'Watching all players live. Use Menu ▾ or Leave Match below anytime.'
+          : 'Watch the bots and players live, or jump right back into your seat anytime!');
+      specBox.innerHTML = `<strong>${titleText}</strong><span class="muted small">${subText}</span>`;
+      const btnRow = document.createElement('div');
+      btnRow.className = 'btn-row';
+      btnRow.style.justifyContent = 'center';
+      if (!isKnockedOut && !state.spectatorOnly && !view.isSpectatorView) {
+        const resumePlayBtn = document.createElement('button');
+        resumePlayBtn.type = 'button';
+        resumePlayBtn.className = 'btn btn-xs btn-accent';
+        resumePlayBtn.textContent = '🎮 Resume Playing';
+        resumePlayBtn.addEventListener('click', () => setSpectateMode(false));
+        btnRow.appendChild(resumePlayBtn);
+      }
+      const leaveBtn = document.createElement('button');
+      leaveBtn.type = 'button';
+      leaveBtn.className = 'btn btn-xs btn-danger';
+      leaveBtn.textContent = '🚪 Leave Match';
+      leaveBtn.addEventListener('click', () => leaveCurrentMatch());
+      btnRow.appendChild(leaveBtn);
+      specBox.appendChild(btnRow);
       handEl.appendChild(specBox);
     } else {
       for (const card of cards) {
@@ -2107,7 +2241,13 @@
           state.lastWinnerAnnounced = null;
           document.getElementById('winner-modal').classList.add('hidden');
         }
-        document.getElementById('match-mode-badge').textContent = `${msg.state.players.length}P Lobby: ${msg.roomCode}`;
+        if (msg.spectatorOnly) {
+          state.spectating = true;
+          state.spectatorOnly = true;
+        }
+        document.getElementById('match-mode-badge').textContent = (state.spectatorOnly || msg.spectatorOnly)
+          ? `👁️ Spectating Lobby: ${msg.roomCode}`
+          : `${msg.state.players.length}P Lobby: ${msg.roomCode}`;
         switchView('table');
         renderTable();
         checkVictoryHooks();
@@ -2372,11 +2512,18 @@
         <div class="btn-row" style="justify-content:flex-end;"></div>
       `;
       const btnRow = card.querySelector('.btn-row');
+      const isPlayingLive = item.status === 'playing' || item.status === 'round_over';
       if (isMine) {
         const tag = document.createElement('span');
         tag.className = 'pill-badge';
         tag.textContent = '✓ Your Open Lobby';
         btnRow.appendChild(tag);
+      } else if (isPlayingLive) {
+        const specBtn = document.createElement('button');
+        specBtn.className = 'btn btn-xs btn-primary';
+        specBtn.textContent = '👁️ Spectate Live';
+        specBtn.addEventListener('click', () => spectatePublicLobby(item));
+        btnRow.appendChild(specBtn);
       } else {
         const joinBtn = document.createElement('button');
         joinBtn.className = 'btn btn-xs btn-accent';
@@ -2429,6 +2576,8 @@
     const wsUrl = entry.serverUrl || 'firebase://gogu-bde91';
     const urlInput = document.getElementById('mp-server-url');
     if (urlInput) urlInput.value = wsUrl;
+    state.spectating = false;
+    state.spectatorOnly = false;
     connectLobbySocket(wsUrl, (ws) => {
       ws.send(JSON.stringify({
         type: 'join_room',
@@ -2440,6 +2589,41 @@
         music: getActiveShareableMusicPayload(),
       }));
       showToast(`Joining open lobby "${entry.lobbyName || 'Open Table'}"...`);
+    });
+  }
+
+  function spectatePublicLobby(entry) {
+    if (!entry || !entry.roomCode) return;
+    const wsUrl = entry.serverUrl || 'firebase://gogu-bde91';
+    const urlInput = document.getElementById('mp-server-url');
+    if (urlInput) urlInput.value = wsUrl;
+    state.spectating = true;
+    state.spectatorOnly = true;
+    connectLobbySocket(wsUrl, (ws) => {
+      ws.send(JSON.stringify({ type: 'spectate_room', roomCode: entry.roomCode }));
+      showToast(`👁️ Connecting to spectate "${entry.lobbyName || entry.roomCode}"...`);
+    });
+  }
+
+  function spectateRoomByCode() {
+    let wsUrl = normalizeServerAddress(document.getElementById('mp-server-url').value, state.mp.hostPort || 4785);
+    const rawCode = document.getElementById('mp-room-code').value.trim();
+    let roomCode = rawCode.toUpperCase();
+    if (rawCode.includes('@')) {
+      const [c, h] = rawCode.split('@');
+      roomCode = c.trim().toUpperCase();
+      if (h && h.trim()) {
+        wsUrl = normalizeServerAddress(h.trim(), state.mp.hostPort || 4785);
+        document.getElementById('mp-server-url').value = wsUrl;
+      }
+    }
+    if (!roomCode) return showToast('Enter a 6-character Lobby Code to spectate.');
+    if (!wsUrl) wsUrl = 'firebase://gogu-bde91';
+    state.spectating = true;
+    state.spectatorOnly = true;
+    connectLobbySocket(wsUrl, (ws) => {
+      ws.send(JSON.stringify({ type: 'spectate_room', roomCode }));
+      showToast(`👁️ Spectating room ${roomCode}...`);
     });
   }
 
@@ -2692,6 +2876,8 @@
     }
     if (!wsUrl) wsUrl = 'firebase://gogu-bde91';
     document.getElementById('mp-server-url').value = wsUrl;
+    state.spectating = false;
+    state.spectatorOnly = false;
     connectLobbySocket(wsUrl, (ws) => {
       ws.send(JSON.stringify({
         type: 'create_room',
@@ -2731,6 +2917,8 @@
       }
     }
     if (!wsUrl || !roomCode) return showToast('Enter Lobby Code and Host IP Address.');
+    state.spectating = false;
+    state.spectatorOnly = false;
     connectLobbySocket(wsUrl, (ws) => {
       ws.send(JSON.stringify({ type: 'join_room', roomCode, name: state.prefs.displayName || 'Player', avatar: state.prefs.avatarDataUrl, cardEffect: state.prefs.cardEffect || 'none', theme: state.activeTheme, music: getActiveShareableMusicPayload() }));
     });
@@ -2812,7 +3000,26 @@
     document.getElementById('mp-max-players').addEventListener('change', (e) => { state.mpPlayerCount = Engine.clampPlayerCount(Number(e.target.value)); renderStartMenuUi(); });
     document.getElementById('chk-mp-bot-fill').addEventListener('change', (e) => { state.mpFillWithBots = e.target.checked; renderStartMenuUi(); });
     document.getElementById('btn-menu-start-solo').addEventListener('click', () => startSoloMatch(false, true));
+    document.getElementById('btn-menu-spectate-solo')?.addEventListener('click', () => startSoloSpectate());
     document.getElementById('btn-menu-resume').addEventListener('click', () => switchView('table'));
+    document.querySelectorAll('[data-menu-panel]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        const panel = tabBtn.dataset.menuPanel;
+        document.querySelectorAll('[data-menu-panel]').forEach((b) => b.classList.toggle('active', b.dataset.menuPanel === panel));
+        document.querySelectorAll('[data-menu-section]').forEach((sec) => sec.classList.toggle('active', sec.dataset.menuSection === panel));
+      });
+    });
+    document.getElementById('btn-table-menu-toggle')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleTableMenuDropdown();
+    });
+    document.getElementById('btn-table-menu-spectate')?.addEventListener('click', () => setSpectateMode(!state.spectating));
+    document.getElementById('btn-table-menu-leave')?.addEventListener('click', () => leaveCurrentMatch());
+    document.addEventListener('click', (e) => {
+      const wrap = document.querySelector('.table-menu-wrap');
+      if (wrap && !wrap.contains(e.target)) closeTableMenuDropdown();
+    });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTableMenuDropdown(); });
     document.getElementById('btn-menu-host-open-lobby')?.addEventListener('click', () => { switchView('multiplayer'); hostRoom(true); });
     document.getElementById('btn-menu-host-lobby').addEventListener('click', () => { switchView('multiplayer'); hostRoom(false); });
     document.getElementById('btn-menu-browse-open')?.addEventListener('click', () => { switchView('multiplayer'); document.getElementById('public-lobbies-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
@@ -2824,8 +3031,8 @@
     document.getElementById('btn-clear-rejoinable')?.addEventListener('click', () => { state.rejoinableLobbies = []; persistRejoinableLobbies(); renderRejoinableLobbiesUi(); renderMenuRejoinBanner(); showToast('Cleared rejoinable lobbies list.'); });
     document.getElementById('btn-menu-open-chat').addEventListener('click', () => toggleChatDrawer(true));
     document.getElementById('btn-menu-open-rules').addEventListener('click', () => document.getElementById('rules-modal').classList.remove('hidden'));
-    document.getElementById('btn-back-to-menu').addEventListener('click', () => switchView('menu'));
-    document.getElementById('btn-winner-menu').addEventListener('click', () => { document.getElementById('winner-modal').classList.add('hidden'); switchView('menu'); });
+    document.getElementById('btn-back-to-menu')?.addEventListener('click', () => switchView('menu'));
+    document.getElementById('btn-winner-menu').addEventListener('click', () => { document.getElementById('winner-modal').classList.add('hidden'); leaveCurrentMatch(); });
 
     // Google Account Controls & Official Startup Prompt
     const triggerOfficialGoogleSignIn = async (fromStartupModal) => {
@@ -2974,9 +3181,9 @@
     document.getElementById('btn-lb-humans').addEventListener('click', () => { state.leaderboardHumansOnly = true; refreshLeaderboardAndHistory(); });
     document.getElementById('btn-clear-history').addEventListener('click', async () => { await Storage.set('kv', 'match_history_v1', []); await refreshLeaderboardAndHistory(); showToast('Cleared match history.'); });
 
-    document.getElementById('btn-open-studio-quick').addEventListener('click', () => switchView('themes'));
+    document.getElementById('btn-open-studio-quick')?.addEventListener('click', () => switchView('themes'));
     document.getElementById('btn-apply-and-play').addEventListener('click', () => switchView('table'));
-    document.getElementById('btn-new-solo').addEventListener('click', () => startSoloMatch(false, true));
+    document.getElementById('btn-new-solo')?.addEventListener('click', () => startSoloMatch(false, true));
     document.getElementById('draw-pile-btn').addEventListener('click', handleDrawAction);
     document.getElementById('btn-pass-draw').addEventListener('click', handlePassAction);
     document.getElementById('btn-call-gogu').addEventListener('click', handleCallGogu);
@@ -3008,6 +3215,7 @@
         : `🔒 Lobby is now CLOSED (Code Only: ${state.mp.roomCode})!`);
     });
     document.getElementById('btn-join-room').addEventListener('click', joinRoom);
+    document.getElementById('btn-spectate-room')?.addEventListener('click', spectateRoomByCode);
     document.getElementById('btn-use-firebase-cloud')?.addEventListener('click', () => {
       document.getElementById('mp-server-url').value = 'firebase://gogu-bde91';
       showToast('Switched to Firebase Cloud Realtime Database! Create or Join any lobby from anywhere.');

@@ -67,7 +67,7 @@
     <!-- VIEW 0: START MENU -->
     <main id="view-menu" class="view active">
       <div class="start-menu-wrap">
-        <section class="start-hero glass-card">
+        <section class="start-hero glass-card start-hero-compact">
           <div class="start-hero-top">
             <div class="start-brand-row">
               <div class="start-emblem" aria-hidden="true">
@@ -77,9 +77,8 @@
                 <span class="pip pip-amber"></span>
               </div>
               <div>
-                <div class="start-studio-tag">CLI games PRESENTS • ANDROID</div>
+                <div class="start-studio-tag">CLI games PRESENTS</div>
                 <h2 class="start-title">GOGU</h2>
-                <p class="muted small" style="margin:2px 0 0;">2–4 Player Shapes &amp; Colors Card Game • Google Account Sync • Custom Decks &amp; Music</p>
               </div>
             </div>
 
@@ -91,95 +90,118 @@
               </div>
             </div>
           </div>
+
+          <!-- Easy 1-Tap Main Menu Switcher -->
+          <div class="menu-mode-switcher" role="tablist" aria-label="Main Menu Sections">
+            <button type="button" class="menu-switch-btn active" data-menu-panel="solo">🎮 Solo &amp; Spectate</button>
+            <button type="button" class="menu-switch-btn" data-menu-panel="multiplayer">🌍 Multiplayer</button>
+            <button type="button" class="menu-switch-btn" data-menu-panel="customize">✨ Customize &amp; More</button>
+          </div>
         </section>
 
-        <div class="start-menu-grid">
-          <section class="glass-card start-action-card">
-            <h3>Play Solo vs AI Bots</h3>
-            <p class="muted small">Choose 2, 3, or 4 players (minimum 2 players).</p>
-
-            <div class="player-count-picker" role="group" aria-label="Solo Player Count">
-              <button class="count-choice-btn" data-solo-count="2">2 Players<span class="sub">You + 1 Bot</span></button>
-              <button class="count-choice-btn" data-solo-count="3">3 Players<span class="sub">You + 2 Bots</span></button>
-              <button class="count-choice-btn active" data-solo-count="4">4 Players<span class="sub">You + 3 Bots</span></button>
+        <!-- MENU PANEL 1: SOLO & SPECTATE -->
+        <section class="glass-card start-action-card menu-panel active" data-menu-section="solo">
+          <div class="menu-panel-head">
+            <div>
+              <h3 style="margin:0;">Play Solo vs CPU Bots</h3>
+              <p class="muted small" style="margin:2px 0 0;">Pick 2, 3, or 4 players — play yourself or spectate an AI battle!</p>
             </div>
-
-            <div class="btn-row" style="margin-top: 14px;">
-              <button id="btn-menu-start-solo" class="btn btn-accent btn-lg">Start Solo Match</button>
-              <button id="btn-menu-resume" class="btn btn-secondary hidden">Resume Match</button>
-            </div>
-          </section>
-
-          <section class="glass-card start-action-card">
-            <h3>Multiplayer Lobby (2–4 Players)</h3>
-            <p class="muted small">Create a room with a random 6-character code or join friends on Wi-Fi / online server.</p>
-
-            <div class="player-count-picker" role="group" aria-label="Lobby Player Count">
-              <button class="count-choice-btn" data-mp-count="2">2 Players<span class="sub">1v1 Duel</span></button>
-              <button class="count-choice-btn" data-mp-count="3">3 Players<span class="sub">3-Seat Table</span></button>
-              <button class="count-choice-btn active" data-mp-count="4">4 Players<span class="sub">Full Table</span></button>
-            </div>
-
-            <label class="checkbox-row" style="margin-top: 10px; margin-bottom: 10px;">
-              <input type="checkbox" id="chk-menu-bot-fill" checked />
-              <span>Fill open seats with AI bots (uncheck to require 2+ humans)</span>
-            </label>
-
-            <div class="btn-row">
-              <button id="btn-menu-host-open-lobby" class="btn btn-accent btn-lg">🌍 Create Open Lobby</button>
-              <button id="btn-menu-host-lobby" class="btn btn-primary">🔒 Closed Lobby (Code)</button>
-              <button id="btn-menu-browse-open" class="btn btn-secondary">Browse Open Lobbies</button>
-              <button id="btn-menu-join-lobby" class="btn btn-secondary">Join by Code</button>
-              <button id="btn-menu-rejoin-lobbies" class="btn btn-secondary">Rejoinable Lobbies</button>
-            </div>
-            <div id="menu-rejoin-banner" class="rejoin-quick-banner hidden">
-              <div class="rejoin-quick-info">
-                <strong>Left an Online Match?</strong>
-                <span id="menu-rejoin-sub" class="muted small">Rejoin room</span>
-              </div>
-              <button id="btn-menu-quick-rejoin" class="btn btn-xs btn-accent">↩ Rejoin Now</button>
-            </div>
-          </section>
-        </div>
-
-        <section class="glass-card">
-          <div class="downloaded-head" style="margin-bottom: 10px;">
-            <h3 style="margin:0;">Game Options, Rules &amp; Google Account</h3>
             <div class="btn-row">
               <span id="menu-effect-pill" class="pill-badge">Effect: Clean Classic</span>
               <span id="menu-rules-pill" class="pill-badge">Rules: Classic Gogu</span>
             </div>
           </div>
+
+          <div class="player-count-picker" role="group" aria-label="Solo Player Count">
+            <button class="count-choice-btn" data-solo-count="2">2 Players<span class="sub">You + 1 CPU</span></button>
+            <button class="count-choice-btn" data-solo-count="3">3 Players<span class="sub">You + 2 CPUs</span></button>
+            <button class="count-choice-btn active" data-solo-count="4">4 Players<span class="sub">You + 3 CPUs</span></button>
+          </div>
+
+          <div class="menu-primary-cta-row">
+            <button id="btn-menu-start-solo" class="btn btn-accent btn-lg">▶ Start Solo Match</button>
+            <button id="btn-menu-spectate-solo" class="btn btn-primary btn-lg">👁️ Watch Bots (Spectate)</button>
+            <button id="btn-menu-resume" class="btn btn-secondary btn-lg hidden">↩ Resume Match</button>
+          </div>
+
+          <div class="menu-quick-strip">
+            <button type="button" class="menu-quick-chip" data-menu-nav="themes">🎨 Themes</button>
+            <button type="button" class="menu-quick-chip" data-menu-nav="effects">✨ Effects (39)</button>
+            <button type="button" class="menu-quick-chip" data-menu-nav="rules">⚙️ Rules</button>
+            <button type="button" class="menu-quick-chip" data-menu-nav="profile">♫ Music &amp; Spotify</button>
+            <button type="button" class="menu-quick-chip" data-menu-nav="leaderboard">🏆 Board</button>
+            <button type="button" class="menu-quick-chip" data-menu-nav="google">G Google</button>
+          </div>
+        </section>
+
+        <!-- MENU PANEL 2: MULTIPLAYER -->
+        <section class="glass-card start-action-card menu-panel" data-menu-section="multiplayer">
+          <h3 style="margin-top:0;">Multiplayer Lobby (2–4 Players)</h3>
+          <p class="muted small" style="margin-top:2px;">Host an open or coded table, join friends online, or spectate live matches.</p>
+
+          <div class="player-count-picker" role="group" aria-label="Lobby Player Count">
+            <button class="count-choice-btn" data-mp-count="2">2 Players<span class="sub">1v1 Duel</span></button>
+            <button class="count-choice-btn" data-mp-count="3">3 Players<span class="sub">3-Seat Table</span></button>
+            <button class="count-choice-btn active" data-mp-count="4">4 Players<span class="sub">Full Table</span></button>
+          </div>
+
+          <label class="checkbox-row" style="margin: 10px 0;">
+            <input type="checkbox" id="chk-menu-bot-fill" checked />
+            <span>Fill open seats with CPU bots</span>
+          </label>
+
+          <div class="menu-primary-cta-row">
+            <button id="btn-menu-host-open-lobby" class="btn btn-accent btn-lg">🌍 Create Open Lobby</button>
+            <button id="btn-menu-host-lobby" class="btn btn-primary btn-lg">🔒 Private Lobby (Code)</button>
+          </div>
+
+          <div class="btn-row" style="margin-top: 10px;">
+            <button id="btn-menu-browse-open" class="btn btn-secondary">Browse &amp; Spectate Lobbies</button>
+            <button id="btn-menu-join-lobby" class="btn btn-secondary">Join / Spectate by Code</button>
+            <button id="btn-menu-rejoin-lobbies" class="btn btn-secondary">Rejoinable Lobbies</button>
+          </div>
+          <div id="menu-rejoin-banner" class="rejoin-quick-banner hidden">
+            <div class="rejoin-quick-info">
+              <strong>Left an Online Match?</strong>
+              <span id="menu-rejoin-sub" class="muted small">Rejoin room</span>
+            </div>
+            <button id="btn-menu-quick-rejoin" class="btn btn-xs btn-accent">↩ Rejoin Now</button>
+          </div>
+        </section>
+
+        <!-- MENU PANEL 3: CUSTOMIZE & MORE -->
+        <section class="glass-card menu-panel" data-menu-section="customize">
+          <h3 style="margin:0 0 10px;">Customize, Music, Rules &amp; Account</h3>
           <div class="menu-options-grid">
-            <button class="menu-option-tile" data-menu-nav="effects">
-              <span class="opt-icon">✨</span>
-              <strong>Card Effects (39)</strong>
-              <span class="muted small">Holographic, Circling Flames, Circling Water &amp; 22 unlocks</span>
-            </button>
-            <button class="menu-option-tile" data-menu-nav="google">
-              <span class="opt-icon">G</span>
-              <strong>Google Account &amp; Badges</strong>
-              <span class="muted small">Sign in with Google, profile photo, cloud backup &amp; badges</span>
-            </button>
-            <button class="menu-option-tile" data-menu-nav="rules">
-              <span class="opt-icon">⚙️</span>
-              <strong>Gogu Rule Settings</strong>
-              <span class="muted small">Stacking +2/+4, Circle Orbit, Star Swap, Jump-In &amp; No Mercy</span>
-            </button>
-            <button class="menu-option-tile" data-menu-nav="leaderboard">
-              <span class="opt-icon">🏆</span>
-              <strong>Leaderboard &amp; History</strong>
-              <span class="muted small">All-time rankings, win streaks &amp; past match log</span>
-            </button>
             <button class="menu-option-tile" data-menu-nav="themes">
               <span class="opt-icon">🎨</span>
               <strong>Theme Studio</strong>
-              <span class="muted small">Upload photos from Android Gallery &amp; view Downloaded Themes</span>
+              <span class="muted small">Element/Season presets &amp; photo decks</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="effects">
+              <span class="opt-icon">✨</span>
+              <strong>Card Effects (39)</strong>
+              <span class="muted small">Holographic, Flames, Water &amp; unlocks</span>
             </button>
             <button class="menu-option-tile" data-menu-nav="profile">
               <span class="opt-icon">♫</span>
-              <strong>Profile, Music &amp; Privacy</strong>
-              <span class="muted small">Custom avatar, match music &amp; Allow Shared Content</span>
+              <strong>Music &amp; Spotify</strong>
+              <span class="muted small">Spotify playlists, uploads &amp; avatar</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="rules">
+              <span class="opt-icon">⚙️</span>
+              <strong>Rule Settings</strong>
+              <span class="muted small">Stacking +2/+4, Orbit, Swap &amp; HP</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="google">
+              <span class="opt-icon">G</span>
+              <strong>Google &amp; Badges</strong>
+              <span class="muted small">Google Sign-In, badges &amp; alerts</span>
+            </button>
+            <button class="menu-option-tile" data-menu-nav="leaderboard">
+              <span class="opt-icon">🏆</span>
+              <strong>Leaderboard</strong>
+              <span class="muted small">Rankings, streaks &amp; match history</span>
             </button>
             <button class="menu-option-tile" id="btn-menu-open-chat">
               <span class="opt-icon">💬</span>
@@ -188,13 +210,13 @@
             </button>
             <button class="menu-option-tile" id="btn-menu-open-rules">
               <span class="opt-icon">?</span>
-              <strong>How to Play Gogu</strong>
-              <span class="muted small">Shapes, colors, Reverse in 2P &amp; GOGU! calls</span>
+              <strong>How to Play</strong>
+              <span class="muted small">Shapes, colors &amp; GOGU! calls</span>
             </button>
           </div>
         </section>
 
-        <footer class="legal-footer muted small" style="text-align:center; padding: 8px 0 4px;">
+        <footer class="legal-footer muted small" style="text-align:center; padding: 6px 0 4px;">
           <a href="terms.html" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; margin:0 8px;">Terms of Service</a>
           &bull;
           <a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; margin:0 8px;">Privacy Policy</a>
@@ -212,13 +234,15 @@
         <div class="table-hud-top">
           <div class="hud-left-cluster">
             <div id="match-mode-badge" class="hud-chip">Solo vs 3 AI Bots</div>
-            <button id="table-rules-chip" class="hud-chip rules-hud-btn">Rules: Classic Gogu</button>
+            <button id="table-rules-chip" class="hud-chip rules-hud-btn hidden-mobile">Rules: Classic Gogu</button>
             <div id="now-playing-chip" class="hud-chip music-chip hidden" title="Tap to Play / Pause Music">♫ No Music</div>
           </div>
-          <div class="hud-actions">
-            <button id="btn-back-to-menu" class="btn btn-sm btn-secondary">Menu</button>
-            <button id="btn-new-solo" class="btn btn-sm btn-secondary">Restart</button>
-            <button id="btn-open-studio-quick" class="btn btn-sm btn-accent">Themes</button>
+          <div class="hud-actions table-menu-wrap">
+            <button id="btn-table-menu-toggle" type="button" class="btn btn-sm btn-secondary table-menu-btn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
+            <div id="table-menu-dropdown" class="table-menu-dropdown hidden" role="menu">
+              <button id="btn-table-menu-spectate" type="button" class="table-menu-item" role="menuitem">👁️ Spectate Match</button>
+              <button id="btn-table-menu-leave" type="button" class="table-menu-item danger" role="menuitem">🚪 Leave Match</button>
+            </div>
           </div>
         </div>
 
@@ -375,7 +399,10 @@
               <label for="mp-room-code">Lobby Code (or paste CODE@ip:port)</label>
               <input id="mp-room-code" type="text" maxlength="48" placeholder="e.g. K7M4P9 or K7M4P9@192.168.1.50:4785" />
             </div>
-            <button id="btn-join-room" class="btn btn-primary">Join Closed Lobby</button>
+            <div class="btn-row">
+              <button id="btn-join-room" class="btn btn-primary">Join Closed Lobby</button>
+              <button id="btn-spectate-room" class="btn btn-secondary">👁️ Spectate by Code</button>
+            </div>
           </div>
         </section>
 

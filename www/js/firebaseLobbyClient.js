@@ -164,6 +164,10 @@
         await this._guestJoinOrRejoin(msg);
         return;
       }
+      if (msg.type === 'spectate_room') {
+        await this._guestSpectateRoom(msg);
+        return;
+      }
 
       if (this.isHost && this.room) {
         await this._hostProcessAction(this.yourSeat, this.clientId, msg);
@@ -295,7 +299,7 @@
       this._hostAttachListeners(code);
       if (this._pubHeartbeat) clearInterval(this._pubHeartbeat);
       this._pubHeartbeat = setInterval(() => {
-        if (!this._closed && this.isHost && this.room && this.room.isPublic && !this.room.game) {
+        if (!this._closed && this.isHost && this.room && this.room.isPublic && (!this.room.game || this.room.game.phase === 'playing' || this.room.game.phase === 'round_over')) {
           this._hostSyncPublicDirectory().catch(() => {});
         }
       }, 45000);
@@ -430,7 +434,9 @@
       const pubRef = this.api.ref(this.db, `public_lobbies/${r.code}`);
       const humanCount = r.seats.filter(Boolean).length;
       const status = r.game ? r.game.phase : 'lobby';
-      if (r.isPublic && status === 'lobby' && humanCount > 0 && humanCount < r.maxPlayers) {
+      const canListLobby = status === 'lobby' && humanCount > 0 && humanCount < r.maxPlayers;
+      const canListLiveSpectate = (status === 'playing' || status === 'round_over') && humanCount > 0;
+      if (r.isPublic && (canListLobby || canListLiveSpectate)) {
         const hostObj = r.seats[r.hostSeat] || r.seats.find(Boolean);
         const cleanRules = Engine.normalizeRules(r.rules);
         // Keep avatar lightweight for directory listing (skip huge custom photos > 28KB)
@@ -450,7 +456,7 @@
           roundDamage: cleanRules.roundDamage,
           startingHandSize: cleanRules.startingHandSize,
           rules: cleanRules,
-          status: 'lobby',
+          status,
           updatedAt: Date.now(),
         }));
         if (!this._pubOnDisconnectBound) {
@@ -488,6 +494,16 @@
         view.nextRoundInMs = nextRoundInMs;
         viewsMap[seat] = { roomCode: this.room.code, state: view, seq: Date.now() };
       }
+      // Sanitized live spectator view (no private hands revealed)
+      const specView = Engine.getPublicStateForPlayer(g, 0);
+      if (Array.isArray(specView.players)) {
+        specView.players = specView.players.map((p) => ({ ...p, hand: [] }));
+      }
+      specView.isSpectatorView = true;
+      specView.turnRemainingMs = turnRemainingMs;
+      specView.turnDurationMs = 10000;
+      specView.nextRoundInMs = nextRoundInMs;
+      viewsMap.spectator = { roomCode: this.room.code, state: specView, seq: Date.now() };
       await this.api.set(this.api.ref(this.db, `rooms/${this.room.code}/views`), stripUndefined(viewsMap));
       if (viewsMap[this.yourSeat]) {
         this._emitMsg({ type: 'game_state', roomCode: this.room.code, state: viewsMap[this.yourSeat].state });
@@ -514,7 +530,7 @@
       if (r.game.phase === 'round_over') {
         this._hostClearTurnTimer();
         if (r.nextRoundTimer) return;
-        r.nextRoundDeadlineMs = Date.now() + 3500;
+        r.nextRoundDeadlineMs = Date.now() + 4200;
         r.nextRoundTimer = setTimeout(async () => {
           r.nextRoundTimer = null;
           r.nextRoundDeadlineMs = null;
@@ -525,7 +541,7 @@
             await this._hostSyncMeta();
             await this._hostSyncGameViews();
           }
-        }, 3500);
+        }, 4200);
         return;
       }
 
@@ -576,7 +592,7 @@
         this._hostScheduleTurn();
         await this._hostSyncGameViews();
         if (r.game.phase === 'finished') await this._hostSyncMeta();
-      }, 850);
+      }, 1150);
     }
 
     async _replyToClient(clientId, payload) {
@@ -747,6 +763,24 @@
         return;
       }
 
+      if (msg.type === 'set_spectate') {
+        if (r.game && r.game.players[seat]) {
+          const wantSpec = Boolean(msg.spectating);
+          r.game.players[seat].isBot = wantSpec;
+          r.game.players[seat].name = wantSpec ? `${seatObj.name} (Spectating)` : seatObj.name;
+          r.game.log.push({
+            type: wantSpec ? 'leave' : 'join',
+            text: wantSpec
+              ? `${seatObj.name} switched to Spectate Mode (AI covering Seat ${seat + 1}).`
+              : `${seatObj.name} resumed playing Seat ${seat + 1}!`,
+          });
+          this._hostScheduleTurn();
+          await this._hostSyncMeta();
+          await this._hostSyncGameViews();
+        }
+        return;
+      }
+
       if (msg.type === 'start_game' || msg.type === 'rematch') {
         if (seat !== r.hostSeat) return;
         if (msg.type === 'rematch' && r.game && r.game.phase !== 'finished') {
@@ -901,6 +935,63 @@
       });
       this._unsubs.push(unsubThemes);
     }
+
+    // ========================
+    // LIVE SPECTATOR MODE (Watch any online match without taking a seat)
+    // ========================
+    async _guestSpectateRoom(msg) {
+      const code = String(msg.roomCode || '').trim().toUpperCase();
+      if (!code) {
+        this._emitMsg({ type: 'error', error: 'Enter a 6-character Lobby Code to spectate.' });
+        return;
+      }
+      const metaSnap = await this.api.get(this.api.ref(this.db, `rooms/${code}/meta`));
+      if (!metaSnap.exists()) {
+        this._emitMsg({ type: 'error', error: `Online room "${code}" not found.` });
+        return;
+      }
+      this.isHost = false;
+      this.roomCode = code;
+      this.yourSeat = null;
+
+      const unsubMeta = this.api.onValue(this.api.ref(this.db, `rooms/${code}/meta`), (snap) => {
+        const m = snap.val();
+        if (!m || this._closed) return;
+        const json = JSON.stringify(m);
+        if (json === this._lastMetaJson) return;
+        this._lastMetaJson = json;
+        this._emitMsg({ ...m, yourSeat: null, spectatorOnly: true });
+      });
+      this._unsubs.push(unsubMeta);
+
+      const unsubSpecView = this.api.onValue(this.api.ref(this.db, `rooms/${code}/views/spectator`), (snap) => {
+        const v = snap.val();
+        if (!v || !v.state || this._closed) return;
+        const json = JSON.stringify(v);
+        if (json === this._lastViewJson) return;
+        this._lastViewJson = json;
+        this._emitMsg({ type: 'game_state', roomCode: code, spectatorOnly: true, state: { ...v.state, isSpectatorView: true } });
+      });
+      this._unsubs.push(unsubSpecView);
+
+      const unsubChat = this.api.onChildAdded(this.api.ref(this.db, `rooms/${code}/chat`), (snap) => {
+        const entry = snap.val();
+        if (!entry || !entry.id || this._seenChatIds.has(entry.id) || this._closed) return;
+        this._seenChatIds.add(entry.id);
+        this._emitMsg({ type: 'chat_message', message: entry });
+      });
+      this._unsubs.push(unsubChat);
+
+      const unsubThemes = this.api.onValue(this.api.ref(this.db, `rooms/${code}/themes`), (snap) => {
+        const all = snap.val() || {};
+        for (const [seatStr, data] of Object.entries(all)) {
+          const s = Number(seatStr);
+          if (!data || !data.theme) continue;
+          this._emitMsg({ type: 'seat_theme_data', seat: s, hash: data.hash, theme: data.theme });
+        }
+      });
+      this._unsubs.push(unsubThemes);
+    }
   }
 
   async function recordCloudLeaderboardMatch(record) {
@@ -936,13 +1027,14 @@
     const out = [];
     for (const [code, item] of Object.entries(rawMap || {})) {
       if (!item || typeof item !== 'object') continue;
-      if (item.status && item.status !== 'lobby') continue;
+      const st = item.status || 'lobby';
+      if (st !== 'lobby' && st !== 'playing' && st !== 'round_over') continue;
       const updatedAt = Number(item.updatedAt) || 0;
       // Filter out stale entries whose host disconnected > 5 minutes ago without cleanup
       if (updatedAt && (now - updatedAt) > 5 * 60 * 1000) continue;
       const maxPlayers = Number(item.maxPlayers) || 4;
       const humanCount = Number(item.humanCount) || 1;
-      if (humanCount >= maxPlayers) continue;
+      if (st === 'lobby' && humanCount >= maxPlayers) continue;
       out.push({
         roomCode: item.roomCode || code,
         isPublic: true,
@@ -956,7 +1048,7 @@
         roundDamage: Number(item.roundDamage) || (item.rules && item.rules.roundDamage) || 25,
         startingHandSize: Number(item.startingHandSize) || (item.rules && item.rules.startingHandSize) || 7,
         rules: item.rules || null,
-        status: 'lobby',
+        status: st,
         updatedAt,
         source: 'cloud',
       });
