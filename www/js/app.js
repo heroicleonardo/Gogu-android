@@ -75,8 +75,13 @@
     downloadingHashes: new Set(),
 
     chatOpen: false,
+    chatMode: 'lobby', // 'lobby' | 'global'
     chatMessages: [],
     chatUnread: 0,
+    globalChatMessages: [],
+    globalChatUnread: 0,
+    globalChatInfo: null,
+    globalChatManager: null,
     soloChatSeq: 0,
 
     mp: {
@@ -186,6 +191,7 @@
     const btn = document.getElementById('btn-table-menu-toggle');
     if (!dd || !btn) return;
     const willOpen = typeof force === 'boolean' ? force : dd.classList.contains('hidden');
+    if (willOpen && state.chatOpen) toggleChatDrawer(false);
     updateTableMenuUi();
     dd.classList.toggle('hidden', !willOpen);
     btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
@@ -711,8 +717,8 @@
     }
     if (viewId === 'menu') renderStartMenuUi();
     else if (viewId === 'solo-setup') renderSoloSetupUi();
-    else if (viewId === 'mp-waiting') renderLobbyUi();
-    else if (viewId === 'table' && state.publicView) { updateTableMenuUi(); renderTable(); }
+    else if (viewId === 'mp-waiting') { setChatMode('lobby', true); renderLobbyUi(); }
+    else if (viewId === 'table' && state.publicView) { setChatMode('lobby', true); updateTableMenuUi(); renderTable(); }
     else if (viewId === 'multiplayer') { refreshHostNetworkInfo(false); startWatchingPublicLobbies(); refreshPublicLobbies(false); renderRejoinableLobbiesUi(); refreshRejoinableLobbiesStatus(); renderLobbyUi(); }
     else if (viewId === 'rules') renderRulesUi();
     else if (viewId === 'leaderboard') refreshLeaderboardAndHistory();
@@ -1731,43 +1737,164 @@
   }
 
   // ========================
-  // CHAT DRAWER
+  // LOBBY / MATCH & AUTO-SCALING GLOBAL CHAT DRAWER
   // ========================
-  function toggleChatDrawer(forceState) {
+  function ensureGlobalChatManager() {
+    if (state.globalChatManager) return state.globalChatManager;
+    if (!window.GoguFirebaseLobby || typeof window.GoguFirebaseLobby.GlobalChatManager !== 'function') return null;
+    state.globalChatManager = new window.GoguFirebaseLobby.GlobalChatManager({
+      onMessages: (allMsgs, latest) => {
+        state.globalChatMessages = Array.isArray(allMsgs) ? allMsgs : [];
+        if (latest && (!state.chatOpen || state.chatMode !== 'global')) {
+          if (state.chatMode === 'global') {
+            state.globalChatUnread += 1;
+            updateChatBadge();
+          }
+        }
+        if (state.chatMode === 'global') renderChatMessages();
+      },
+      onChannelInfo: (info) => {
+        state.globalChatInfo = info;
+        renderChatHeaderAndContext();
+      },
+      onError: (msg) => {
+        if (msg) showToast(msg);
+      },
+    });
+    return state.globalChatManager;
+  }
+
+  async function setChatMode(mode, silent) {
+    const next = mode === 'global' ? 'global' : 'lobby';
+    const prev = state.chatMode;
+    state.chatMode = next;
+
+    if (next === 'lobby') {
+      // Disconnect Global Chat while in Lobby/Match chat so global never leaks into waiting room or match
+      if (state.globalChatManager && state.globalChatManager.connected) {
+        state.globalChatManager.leave().catch(() => {});
+      }
+      if (state.chatOpen) state.chatUnread = 0;
+    } else if (next === 'global') {
+      if (state.chatOpen) state.globalChatUnread = 0;
+      const mgr = ensureGlobalChatManager();
+      if (mgr) {
+        if (!mgr.connected) {
+          const res = await mgr.connect({
+            name: state.prefs.displayName || 'Player',
+            avatar: state.prefs.avatarDataUrl,
+          });
+          if (res && res.ok && !silent && prev !== 'global') {
+            showToast(`Connected to Global #${res.channelNumber} (max 30 players/channel)`);
+          }
+        }
+      } else if (!silent) {
+        showToast('Global Chat requires an internet connection.');
+      }
+    }
+
+    renderChatHeaderAndContext();
+    updateChatBadge();
+    renderChatMessages();
+  }
+
+  function renderChatHeaderAndContext() {
+    const titleEl = document.getElementById('chat-drawer-title');
+    const ctxText = document.getElementById('chat-context-text');
+    const globalCtrl = document.getElementById('global-channel-controls');
+    const pillEl = document.getElementById('global-channel-pill');
+    const selEl = document.getElementById('global-channel-select');
+    const inputEl = document.getElementById('chat-input');
+
+    document.querySelectorAll('[data-chat-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.chatMode === state.chatMode);
+    });
+
+    if (state.chatMode === 'global') {
+      const info = state.globalChatInfo;
+      if (titleEl) titleEl.textContent = info ? `Global Chat — ${info.label}` : 'Global Server Chat';
+      if (ctxText) ctxText.textContent = 'Server-wide chat (30 players max per channel; new channels auto-created as needed).';
+      if (globalCtrl) globalCtrl.classList.remove('hidden');
+      if (pillEl) pillEl.textContent = info ? `${info.label} • ${info.count}/${info.maxUsers}` : 'Connecting...';
+      if (selEl && info && Array.isArray(info.channels)) {
+        selEl.innerHTML = info.channels.map((ch) => {
+          const fullTag = ch.count >= ch.maxUsers ? ' (FULL)' : '';
+          return `<option value="${escapeHtml(ch.id)}" ${ch.id === info.channelId ? 'selected' : ''}>${escapeHtml(ch.label)} (${ch.count}/${ch.maxUsers}${fullTag})</option>`;
+        }).join('');
+      }
+      if (inputEl) inputEl.placeholder = info ? `Message ${info.label}...` : 'Message Global Chat...';
+    } else {
+      const inRoom = Boolean(state.mp.roomCode);
+      if (titleEl) titleEl.textContent = inRoom ? `Room ${state.mp.roomCode} Chat` : 'Lobby / Match Chat';
+      if (ctxText) {
+        ctxText.textContent = inRoom
+          ? `Private to players in Room ${state.mp.roomCode} only (Global Chat hidden).`
+          : 'Private to players in your current match only (Global Chat hidden).';
+      }
+      if (globalCtrl) globalCtrl.classList.add('hidden');
+      if (inputEl) inputEl.placeholder = inRoom ? `Message Room ${state.mp.roomCode}...` : 'Message match...';
+    }
+  }
+
+  function toggleChatDrawer(forceState, forceMode) {
     state.chatOpen = typeof forceState === 'boolean' ? forceState : !state.chatOpen;
+    if (state.chatOpen) closeTableMenuDropdown();
     document.getElementById('chat-drawer').classList.toggle('hidden', !state.chatOpen);
     if (state.chatOpen) {
-      state.chatUnread = 0;
-      updateChatBadge();
-      renderChatMessages();
+      if (forceMode === 'lobby' || forceMode === 'global') {
+        setChatMode(forceMode, true);
+      } else {
+        if (state.chatMode === 'global') state.globalChatUnread = 0;
+        else state.chatUnread = 0;
+        renderChatHeaderAndContext();
+        updateChatBadge();
+        renderChatMessages();
+      }
     }
   }
 
   function updateChatBadge() {
+    const lobbyUnread = state.chatUnread || 0;
+    const globalUnread = state.globalChatUnread || 0;
+    const inRoomOrMatch = state.currentView === 'table' || state.currentView === 'mp-waiting';
+    const topTotal = inRoomOrMatch ? lobbyUnread : (lobbyUnread + globalUnread);
+
     const b = document.getElementById('chat-unread-badge');
-    if (b) { b.textContent = String(state.chatUnread); b.classList.toggle('hidden', state.chatUnread <= 0); }
+    if (b) { b.textContent = String(topTotal); b.classList.toggle('hidden', topTotal <= 0); }
+    const tb = document.getElementById('table-chat-unread');
+    if (tb) { tb.textContent = String(lobbyUnread); tb.classList.toggle('hidden', lobbyUnread <= 0); }
+    const lb = document.getElementById('chat-lobby-unread');
+    if (lb) { lb.textContent = String(lobbyUnread); lb.classList.toggle('hidden', lobbyUnread <= 0); }
+    const gb = document.getElementById('chat-global-unread');
+    if (gb) { gb.textContent = String(globalUnread); gb.classList.toggle('hidden', globalUnread <= 0); }
   }
 
   function pushChatMessageLocal(msg) {
     state.chatMessages.push(msg);
     if (state.chatMessages.length > 80) state.chatMessages.shift();
-    if (!state.chatOpen) { state.chatUnread += 1; updateChatBadge(); }
-    renderChatMessages();
+    if (!state.chatOpen || state.chatMode !== 'lobby') { state.chatUnread += 1; updateChatBadge(); }
+    if (state.chatMode === 'lobby') renderChatMessages();
   }
 
   function renderChatMessages() {
     const wrap = document.getElementById('chat-messages');
     if (!wrap) return;
-    if (!state.chatMessages.length) {
-      wrap.innerHTML = '<div class="muted small" style="text-align:center; padding: 14px 8px;">Say hi to the table!</div>';
+    const isGlobal = state.chatMode === 'global';
+    const list = isGlobal ? (state.globalChatMessages || []) : (state.chatMessages || []);
+    if (!list.length) {
+      wrap.innerHTML = isGlobal
+        ? '<div class="muted small" style="text-align:center; padding: 14px 8px;">Welcome to Global Chat! Say hi to players in this channel.</div>'
+        : '<div class="muted small" style="text-align:center; padding: 14px 8px;">Room &amp; match chat is private to players in your game. Say hi!</div>';
       return;
     }
     wrap.innerHTML = '';
     const mySeat = state.publicView ? state.publicView.viewerIndex : (state.mp.yourSeat ?? 0);
-    for (const m of state.chatMessages) {
-      const isSelf = m.seat === mySeat;
+    const myGlobalId = state.globalChatManager ? state.globalChatManager.clientId : null;
+    for (const m of list) {
+      const isSelf = isGlobal ? Boolean(myGlobalId && m.clientId === myGlobalId) : (m.seat === mySeat);
       const av = isSelf ? state.prefs.avatarDataUrl : (state.prefs.allowSharedContent ? m.avatar : null);
-      const time = m.timestamp ? new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const rawTs = m.timestamp || m.ts;
+      const time = rawTs ? new Date(rawTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       const row = document.createElement('div');
       row.className = `chat-msg ${isSelf ? 'is-self' : ''}`;
       row.innerHTML = `
@@ -1782,11 +1909,28 @@
     wrap.scrollTop = wrap.scrollHeight;
   }
 
-  function sendChatMessage(rawText) {
+  async function sendChatMessage(rawText) {
     const text = String(rawText || '').trim().slice(0, 220);
     if (!text) return;
     unlockBadge('SOCIAL_BUTTERFLY');
-    if (state.mode === 'multiplayer' && state.mp.ws && state.mp.ws.readyState === 1 && state.mp.roomCode) {
+
+    if (state.chatMode === 'global') {
+      const mgr = ensureGlobalChatManager();
+      if (!mgr || !mgr.connected) {
+        await setChatMode('global', true);
+      }
+      if (state.globalChatManager && state.globalChatManager.connected) {
+        await state.globalChatManager.sendMessage(text, {
+          name: state.prefs.displayName || 'Player',
+          avatar: state.prefs.avatarDataUrl,
+        });
+      } else {
+        showToast('Could not send — Global Chat is offline.');
+      }
+      return;
+    }
+
+    if (state.mp.ws && state.mp.ws.readyState === 1 && state.mp.roomCode) {
       state.mp.ws.send(JSON.stringify({ type: 'chat_message', text }));
       return;
     }
@@ -2705,7 +2849,11 @@
           status: msg.status || 'lobby',
           leftAt: null,
         });
-        if (firstJoin && Array.isArray(msg.chatHistory)) { state.chatMessages = msg.chatHistory.slice(); renderChatMessages(); }
+        if (firstJoin) {
+          state.chatMessages = Array.isArray(msg.chatHistory) ? msg.chatHistory.slice() : [];
+          state.chatUnread = 0;
+          setChatMode('lobby', true);
+        }
         syncPeerThemesFromIndex(msg.seatThemeIndex || []);
         syncPeerMusicFromIndex(msg.seatMusicIndex || [], msg.activeMusicSeat);
         renderLobbyUi();
@@ -3666,8 +3814,14 @@
       e.stopPropagation();
       toggleTableMenuDropdown();
     });
-    document.getElementById('btn-table-menu-spectate')?.addEventListener('click', () => setSpectateMode(!state.spectating));
-    document.getElementById('btn-table-menu-leave')?.addEventListener('click', () => leaveCurrentMatch());
+    document.getElementById('btn-table-menu-spectate')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSpectateMode(!state.spectating);
+    });
+    document.getElementById('btn-table-menu-leave')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      leaveCurrentMatch();
+    });
     document.addEventListener('click', (e) => {
       const wrap = document.querySelector('.table-menu-wrap');
       if (wrap && !wrap.contains(e.target)) closeTableMenuDropdown();
@@ -3804,7 +3958,24 @@
     document.getElementById('chk-share-my-music').addEventListener('change', async (e) => { await saveUserPrefs({ shareMyMusic: e.target.checked }); pushMyMusicToRoom(); });
 
     document.getElementById('btn-toggle-chat').addEventListener('click', () => toggleChatDrawer());
+    document.getElementById('btn-table-open-chat')?.addEventListener('click', () => toggleChatDrawer(true, 'lobby'));
+    document.getElementById('btn-waiting-open-chat')?.addEventListener('click', () => toggleChatDrawer(true, 'lobby'));
     document.getElementById('btn-close-chat').addEventListener('click', () => toggleChatDrawer(false));
+    document.querySelectorAll('[data-chat-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setChatMode(btn.dataset.chatMode, false));
+    });
+    document.getElementById('global-channel-select')?.addEventListener('change', async (e) => {
+      const targetId = e.target.value;
+      if (!targetId) return;
+      const mgr = ensureGlobalChatManager();
+      if (!mgr) return;
+      const res = await mgr.connect({
+        name: state.prefs.displayName || 'Player',
+        avatar: state.prefs.avatarDataUrl,
+        preferredChannelId: targetId,
+      });
+      if (res && res.ok) showToast(`Switched to Global #${res.channelNumber}!`);
+    });
     document.getElementById('chat-form').addEventListener('submit', (e) => { e.preventDefault(); const i = document.getElementById('chat-input'); if (i.value.trim()) { sendChatMessage(i.value); i.value = ''; } });
     document.querySelectorAll('[data-quick-chat]').forEach((b) => b.addEventListener('click', () => sendChatMessage(b.dataset.quickChat)));
 

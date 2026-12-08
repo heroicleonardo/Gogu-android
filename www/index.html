@@ -167,8 +167,8 @@
             </button>
             <button class="menu-option-tile" id="btn-menu-open-chat">
               <span class="opt-icon">💬</span>
-              <strong>Table Chat</strong>
-              <span class="muted small">Open chat drawer</span>
+              <strong>Lobby &amp; Global Chat</strong>
+              <span class="muted small">Room chat &amp; 30-player global channels</span>
             </button>
             <button class="menu-option-tile" id="btn-menu-open-rules">
               <span class="opt-icon">?</span>
@@ -285,6 +285,7 @@
             <div id="now-playing-chip" class="hud-chip music-chip hidden" title="Tap to Play / Pause Music">♫ No Music</div>
           </div>
           <div class="hud-actions table-menu-wrap">
+            <button id="btn-table-open-chat" type="button" class="btn btn-sm btn-secondary table-chat-btn" title="Open Match / Global Chat">💬 <span id="table-chat-unread" class="unread-badge hidden">0</span></button>
             <button id="btn-table-menu-toggle" type="button" class="btn btn-sm btn-secondary table-menu-btn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
             <div id="table-menu-dropdown" class="table-menu-dropdown hidden" role="menu">
               <button id="btn-table-menu-spectate" type="button" class="table-menu-item" role="menuitem">👁️ Spectate Match</button>
@@ -504,6 +505,7 @@
             <button id="btn-copy-invite" class="btn btn-xs btn-primary hidden">Copy LAN Invite</button>
             <button id="btn-copy-public-invite" class="btn btn-xs btn-secondary hidden">Copy Public IP</button>
             <button id="btn-regen-code" class="btn btn-xs btn-secondary hidden">New Code</button>
+            <button id="btn-waiting-open-chat" type="button" class="btn btn-xs btn-secondary">💬 Room Chat</button>
             <button id="btn-android-share" class="btn btn-xs btn-google" disabled>Share Invite</button>
             <button id="btn-leave-room" class="btn btn-xs btn-danger">🚪 Leave Room</button>
           </div>
@@ -1083,11 +1085,22 @@
     </main>
   </div>
 
-  <!-- In-Game Chat Drawer -->
-  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="In-Game Chat">
+  <!-- Lobby / Match & Auto-Scaling Global Chat Drawer -->
+  <aside id="chat-drawer" class="chat-drawer hidden" aria-label="Lobby and Global Chat">
     <div class="chat-header">
-      <strong>Table Chat</strong>
+      <strong id="chat-drawer-title">Lobby / Match Chat</strong>
       <button id="btn-close-chat" class="icon-btn" title="Close Chat">×</button>
+    </div>
+    <div class="chat-mode-tabs" role="tablist" aria-label="Chat Scope">
+      <button type="button" id="btn-chat-tab-lobby" class="chat-mode-tab active" data-chat-mode="lobby">🏠 Lobby / Match <span id="chat-lobby-unread" class="unread-badge hidden">0</span></button>
+      <button type="button" id="btn-chat-tab-global" class="chat-mode-tab" data-chat-mode="global">🌍 Global Chat <span id="chat-global-unread" class="unread-badge hidden">0</span></button>
+    </div>
+    <div id="chat-context-bar" class="chat-context-bar">
+      <span id="chat-context-text" class="muted small">Private to players in your current room or match.</span>
+      <div id="global-channel-controls" class="global-channel-controls hidden">
+        <span id="global-channel-pill" class="pill-badge">Global #1 • 1/30</span>
+        <select id="global-channel-select" class="global-channel-select" aria-label="Select Global Chat Channel"></select>
+      </div>
     </div>
     <div id="chat-messages" class="chat-messages">
       <div class="muted small" style="text-align:center; padding: 14px 8px;">Say hi to the table!</div>
@@ -1099,7 +1112,7 @@
       <button class="chat-quick-chip" data-quick-chat="GG!">GG!</button>
     </div>
     <form id="chat-form" class="chat-form">
-      <input id="chat-input" type="text" maxlength="220" placeholder="Type a message..." autocomplete="off" />
+      <input id="chat-input" type="text" maxlength="220" placeholder="Message lobby / match..." autocomplete="off" />
       <button type="submit" class="btn btn-sm btn-accent">Send</button>
     </form>
   </aside>

@@ -853,16 +853,18 @@
         return;
       }
 
-      if (msg.type === 'chat_send') {
+      if (msg.type === 'chat_send' || msg.type === 'chat_message') {
         const text = String(msg.text || '').trim().slice(0, 240);
         if (!text) return;
+        const nowIso = new Date().toISOString();
         const entry = {
           id: `c-${++r.chatSeq}-${Date.now()}`,
           seat,
           name: seatObj.name,
           avatar: seatObj.avatar || null,
           text,
-          ts: new Date().toISOString(),
+          ts: nowIso,
+          timestamp: nowIso,
         };
         r.chatHistory.push(entry);
         if (r.chatHistory.length > 60) r.chatHistory.shift();
@@ -1257,6 +1259,238 @@
     };
   }
 
+  const GLOBAL_CHANNEL_CAPACITY = 30;
+  const GLOBAL_PRESENCE_STALE_MS = 2 * 60 * 1000;
+
+  /**
+   * Auto-scaling Global Chat Channel Manager (max 30 active players per channel).
+   * Automatically creates new channels (#1, #2, #3...) on demand whenever existing channels hit 30 users.
+   */
+  class GlobalChatManager {
+    constructor(options = {}) {
+      this.onMessages = options.onMessages || (() => {});
+      this.onChannelInfo = options.onChannelInfo || (() => {});
+      this.onError = options.onError || (() => {});
+      this.clientId = `gc-${randomToken()}`;
+      this.connected = false;
+      this.channelId = null;
+      this.channelNumber = null;
+      this.channelsList = [];
+      this.messages = [];
+      this._seenIds = new Set();
+      this._unsubs = [];
+      this._heartbeat = null;
+      this._presRef = null;
+      this._db = null;
+      this._api = null;
+      this._playerName = 'Player';
+      this._playerAvatar = null;
+    }
+
+    _countActivePresence(presMap) {
+      if (!presMap || typeof presMap !== 'object') return 0;
+      const now = Date.now();
+      let count = 0;
+      for (const entry of Object.values(presMap)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const ts = Number(entry.ts) || 0;
+        if (!ts || (now - ts) <= GLOBAL_PRESENCE_STALE_MS) count += 1;
+      }
+      return count;
+    }
+
+    _parseChannelsSnapshot(raw) {
+      const list = [];
+      for (const [id, data] of Object.entries(raw || {})) {
+        const m = /^ch-(\d+)$/.exec(id);
+        if (!m) continue;
+        const num = Number(m[1]);
+        const count = this._countActivePresence(data && data.presence);
+        list.push({
+          id,
+          number: num,
+          label: `Global #${num}`,
+          count,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+        });
+      }
+      list.sort((a, b) => a.number - b.number);
+      return list;
+    }
+
+    async _ensureDb() {
+      const fb = root.GoguFirebase;
+      if (!fb || typeof fb.ensureReady !== 'function') throw new Error('Firebase not loaded.');
+      await fb.ensureReady();
+      if (!fb.dbReady || !fb.db || !fb.dbApi) throw new Error('Global Chat server offline (check internet).');
+      this._db = fb.db;
+      this._api = fb.dbApi;
+    }
+
+    _detachListeners() {
+      for (const u of this._unsubs) {
+        try { if (typeof u === 'function') u(); } catch (_) {}
+      }
+      this._unsubs = [];
+      if (this._heartbeat) {
+        clearInterval(this._heartbeat);
+        this._heartbeat = null;
+      }
+    }
+
+    async leave() {
+      this._detachListeners();
+      if (this._presRef && this._api) {
+        try { await this._api.remove(this._presRef); } catch (_) {}
+      }
+      this._presRef = null;
+      this.connected = false;
+      this.channelId = null;
+      this.channelNumber = null;
+    }
+
+    async connect({ name, avatar, preferredChannelId } = {}) {
+      this._playerName = String(name || 'Player').trim().slice(0, 24) || 'Player';
+      this._playerAvatar = (typeof avatar === 'string' && avatar.length <= 28000) ? avatar : null;
+      try {
+        await this._ensureDb();
+      } catch (err) {
+        this.onError(err.message || 'Could not connect to Global Chat.');
+        return { ok: false, error: err.message };
+      }
+
+      if (this.connected && (!preferredChannelId || preferredChannelId === this.channelId)) {
+        return { ok: true, channelId: this.channelId, channelNumber: this.channelNumber };
+      }
+
+      // Leave previous channel presence before moving
+      await this.leave();
+
+      const snap = await this._api.get(this._api.ref(this._db, 'global_chat/channels'));
+      const existing = this._parseChannelsSnapshot(snap.val() || {});
+
+      let chosen = null;
+      if (preferredChannelId) {
+        const pref = existing.find((c) => c.id === preferredChannelId);
+        if (pref && pref.count < GLOBAL_CHANNEL_CAPACITY) {
+          chosen = pref;
+        } else if (pref && pref.count >= GLOBAL_CHANNEL_CAPACITY) {
+          this.onError(`${pref.label} is full (${GLOBAL_CHANNEL_CAPACITY}/${GLOBAL_CHANNEL_CAPACITY}) — moving you to an open channel.`);
+        }
+      }
+
+      if (!chosen) {
+        chosen = existing.find((c) => c.count < GLOBAL_CHANNEL_CAPACITY) || null;
+      }
+
+      // Dynamically create a brand new channel if none exist or every existing channel has 30 users!
+      if (!chosen) {
+        const nextNum = existing.length > 0 ? (existing[existing.length - 1].number + 1) : 1;
+        const newId = `ch-${nextNum}`;
+        chosen = {
+          id: newId,
+          number: nextNum,
+          label: `Global #${nextNum}`,
+          count: 0,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+        };
+        await this._api.set(this._api.ref(this._db, `global_chat/channels/${newId}/meta`), {
+          id: newId,
+          number: nextNum,
+          label: chosen.label,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+          createdAt: Date.now(),
+        });
+      }
+
+      this.channelId = chosen.id;
+      this.channelNumber = chosen.number;
+      this.connected = true;
+      this.messages = [];
+      this._seenIds.clear();
+
+      // Register live presence in chosen channel (auto-removed on disconnect)
+      const presRef = this._api.ref(this._db, `global_chat/channels/${chosen.id}/presence/${this.clientId}`);
+      this._presRef = presRef;
+      await this._api.set(presRef, {
+        clientId: this.clientId,
+        name: this._playerName,
+        ts: Date.now(),
+      });
+      try { this._api.onDisconnect(presRef).remove(); } catch (_) {}
+
+      this._heartbeat = setInterval(() => {
+        if (this.connected && this._presRef && this._api) {
+          this._api.set(this._presRef, {
+            clientId: this.clientId,
+            name: this._playerName,
+            ts: Date.now(),
+          }).catch(() => {});
+        }
+      }, 45000);
+
+      // Watch channel directory counts (lightweight updates for channel switcher)
+      const unsubDir = this._api.onValue(this._api.ref(this._db, 'global_chat/channels'), (dirSnap) => {
+        if (!this.connected) return;
+        this.channelsList = this._parseChannelsSnapshot(dirSnap.val() || {});
+        const cur = this.channelsList.find((c) => c.id === this.channelId) || {
+          id: this.channelId,
+          number: this.channelNumber,
+          label: `Global #${this.channelNumber}`,
+          count: 1,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+        };
+        this.onChannelInfo({
+          channelId: cur.id,
+          channelNumber: cur.number,
+          label: cur.label,
+          count: cur.count,
+          maxUsers: GLOBAL_CHANNEL_CAPACITY,
+          channels: this.channelsList,
+        });
+      });
+      this._unsubs.push(unsubDir);
+
+      // Subscribe ONLY to messages in this assigned channel
+      const msgRef = this._api.ref(this._db, `global_chat/channels/${chosen.id}/messages`);
+      const unsubMsgs = this._api.onChildAdded(msgRef, (mSnap) => {
+        if (!this.connected) return;
+        const entry = mSnap.val();
+        if (!entry || !entry.id || this._seenIds.has(entry.id)) return;
+        this._seenIds.add(entry.id);
+        this.messages.push(entry);
+        if (this.messages.length > 60) this.messages.shift();
+        this.onMessages(this.messages.slice(), entry);
+      });
+      this._unsubs.push(unsubMsgs);
+
+      this.onMessages([], null);
+      return { ok: true, channelId: chosen.id, channelNumber: chosen.number };
+    }
+
+    async sendMessage(rawText, { name, avatar } = {}) {
+      const text = String(rawText || '').trim().slice(0, 220);
+      if (!text) return { ok: false };
+      if (!this.connected || !this.channelId || !this._db || !this._api) {
+        return { ok: false, error: 'Not connected to Global Chat.' };
+      }
+      const senderName = String(name || this._playerName || 'Player').trim().slice(0, 24) || 'Player';
+      const senderAvatar = (typeof avatar === 'string' && avatar.length <= 28000) ? avatar : this._playerAvatar;
+      const nowIso = new Date().toISOString();
+      const entry = {
+        id: `gm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        clientId: this.clientId,
+        channelId: this.channelId,
+        name: senderName,
+        avatar: senderAvatar || null,
+        text,
+        timestamp: nowIso,
+      };
+      await this._api.push(this._api.ref(this._db, `global_chat/channels/${this.channelId}/messages`), stripUndefined(entry));
+      return { ok: true };
+    }
+  }
+
   function createSocket(url) {
     if (isFirebaseUrl(url)) {
       return new FirebaseLobbySocket(url);
@@ -1266,8 +1500,10 @@
 
   root.GoguFirebaseLobby = {
     CLOUD_URL,
+    GLOBAL_CHANNEL_CAPACITY,
     isFirebaseUrl,
     FirebaseLobbySocket,
+    GlobalChatManager,
     createSocket,
     recordCloudLeaderboardMatch,
     listPublicLobbies,
