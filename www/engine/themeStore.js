@@ -289,6 +289,119 @@
     },
   ];
 
+  // ============================================================
+  // 300 CURATED-RANDOM GOGU COLLECTOR THEMES (Achievement-Unlockable!)
+  // Same Gogu Aesthetic: Deep obsidian-to-jewel tabletop arenas, crisp
+  // readable 4-suit palettes, STRICT uniform #2B7FFF Cobalt Blue!
+  // Distributed evenly across all 12 Gogu Achievements (25 themes / badge).
+  // ============================================================
+  const VAULT_SERIES = [
+    { name: 'Prism',     hueBase: 0.56, prefixes: ['Prism', 'Crystal', 'Refract', 'Quartz', 'Opal', 'Diamond'],   suffixes: ['Citadel', 'Sanctum', 'Mirage', 'Crown', 'Nexus'],      badges: { crimson: 'RUBY', cobalt: 'PRISM', amber: 'TOPAZ', emerald: 'JADE', wild: 'SPECTRUM' } },
+    { name: 'Obsidian',  hueBase: 0.68, prefixes: ['Obsidian', 'Onyx', 'Velvet', 'Noir', 'Eclipse', 'Shadow'],    suffixes: ['Lounge', 'Vault', 'Atelier', 'Hall', 'Throne'],        badges: { crimson: 'CRIMSON', cobalt: 'COBALT', amber: 'GOLD', emerald: 'JADE', wild: 'ONYX' } },
+    { name: 'Elemental', hueBase: 0.05, prefixes: ['Magma', 'Tidal', 'Volt', 'Verdant', 'Tempest', 'Plasma'],     suffixes: ['Forge', 'Arena', 'Core', 'Spire', 'Basin'],            badges: { crimson: 'FIRE', cobalt: 'WATER', amber: 'ELECTRIC', emerald: 'GRASS', wild: '4-ELEM' } },
+    { name: 'Cosmic',    hueBase: 0.75, prefixes: ['Nebula', 'Pulsar', 'Astral', 'Quasar', 'Starlight', 'Nova'],  suffixes: ['Horizon', 'Drift', 'Observatory', 'Void', 'Orbit'],    badges: { crimson: 'MARS', cobalt: 'NEPTUNE', amber: 'SOL', emerald: 'COMET', wild: 'COSMOS' } },
+    { name: 'Arcade',    hueBase: 0.86, prefixes: ['Cyber', 'Synth', 'Laser', 'Hyper', 'Vector', 'Neon'],         suffixes: ['Grid', 'Circuit', 'Pulse', 'Deck', 'Arcade'],          badges: { crimson: 'LASER', cobalt: 'CYBER', amber: 'VOLT', emerald: 'MATRIX', wild: 'ARCADE' } },
+    { name: 'Botanical', hueBase: 0.39, prefixes: ['Sakura', 'Jade', 'Lotus', 'Canopy', 'Bamboo', 'Fern'],        suffixes: ['Garden', 'Grove', 'Terrace', 'Glade', 'Blossom'],      badges: { crimson: 'PETAL', cobalt: 'DEW', amber: 'POLLEN', emerald: 'LEAF', wild: 'FLORA' } },
+    { name: 'Royal',     hueBase: 0.94, prefixes: ['Imperial', 'Gilded', 'Sovereign', 'Velour', 'Regal', 'Crowned'], suffixes: ['Parlor', 'Palace', 'Manor', 'Table', 'Gallery'],    badges: { crimson: 'ROYAL', cobalt: 'SAPPHIRE', amber: 'CROWN', emerald: 'EMERALD', wild: 'IMPERIAL' } },
+    { name: 'Arctic',    hueBase: 0.54, prefixes: ['Glacier', 'Polar', 'Frost', 'Aurora', 'Boreal', 'Iceberg'],   suffixes: ['Peak', 'Fjord', 'Sanctuary', 'Cavern', 'Expanse'],     badges: { crimson: 'HEARTH', cobalt: 'ICE', amber: 'AURORA', emerald: 'PINE', wild: 'ARCTIC' } },
+    { name: 'Solar',     hueBase: 0.11, prefixes: ['Solar', 'Amber', 'Solstice', 'Dune', 'Helios', 'Mirage'],     suffixes: ['Oasis', 'Temple', 'Horizon', 'Dunes', 'Zenith'],       badges: { crimson: 'FLARE', cobalt: 'OASIS', amber: 'SOLAR', emerald: 'PALM', wild: 'HELIOS' } },
+    { name: 'Mythic',    hueBase: 0.79, prefixes: ['Aether', 'Celestial', 'Dragon', 'Phoenix', 'Arcane', 'Rune'], suffixes: ['Rift', 'Citadel', 'Sanctum', 'Realm', 'Altar'],        badges: { crimson: 'PHOENIX', cobalt: 'AETHER', amber: 'RUNE', emerald: 'WYRM', wild: 'MYTHIC' } },
+  ];
+
+  function hsvToHex(h, s, v) {
+    const hue = ((h % 1) + 1) % 1;
+    const i = Math.floor(hue * 6);
+    const f = hue * 6 - i;
+    const p = v * (1 - s);
+    const q = v * (1 - f * s);
+    const t = v * (1 - (1 - f) * s);
+    let r = 0, g = 0, b = 0;
+    switch (i % 6) {
+      case 0: r = v; g = t; b = p; break;
+      case 1: r = q; g = v; b = p; break;
+      case 2: r = p; g = v; b = t; break;
+      case 3: r = p; g = q; b = v; break;
+      case 4: r = t; g = p; b = v; break;
+      case 5: r = v; g = p; b = q; break;
+    }
+    const toHex = (n) => Math.max(0, Math.min(255, Math.round(n * 255))).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  (function appendVaultThemes() {
+    const achList = (C && Array.isArray(C.ACHIEVEMENTS) && C.ACHIEVEMENTS.length)
+      ? C.ACHIEVEMENTS.map((a) => a.id)
+      : ['FIRST_WIN', 'GOGU_CALLER', 'CATCH_EM', 'THEME_CREATOR', 'MULTIPLAYER_HOST', 'SHAPE_MASTER', 'WIN_STREAK_3', 'RULE_EXPLORER', 'MUSIC_DJ', 'SOCIAL_BUTTERFLY', 'STACK_SURVIVOR', 'CARD_COLLECTOR'];
+    const rarities = ['Rare', 'Epic', 'Legendary', 'Mythic'];
+    let seed = 20261208;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    let idx = 0;
+    for (const ser of VAULT_SERIES) {
+      for (let pIdx = 0; pIdx < ser.prefixes.length; pIdx++) {
+        for (let uIdx = 0; uIdx < ser.suffixes.length; uIdx++) {
+          idx += 1;
+          const r1 = nextRand();
+          const r2 = nextRand();
+          const r3 = nextRand();
+          const rarity = rarities[(idx - 1) % 4];
+          const unlockAchievement = achList[(idx - 1) % achList.length];
+
+          const h = (ser.hueBase + ((pIdx + 1) * 0.025) + ((uIdx + 1) * 0.015) + (r1 * 0.04)) % 1;
+          const tableBgColor = hsvToHex(h, 0.42 + r2 * 0.22, 0.08 + r3 * 0.05);
+          const tableAccent = hsvToHex((h + 0.04) % 1, 0.48 + r1 * 0.22, 0.16 + r2 * 0.09);
+          const cardBorderColor = hsvToHex((h + 0.08) % 1, 0.22 + r3 * 0.25, 0.94);
+          const backA = hsvToHex(h, 0.62 + r2 * 0.22, 0.44 + r1 * 0.24);
+          const backB = hsvToHex((h + 0.14) % 1, 0.65 + r3 * 0.2, 0.18 + r2 * 0.14);
+
+          const crimson = hsvToHex((0.97 + r1 * 0.05) % 1, 0.74 + r2 * 0.14, 0.88 + r3 * 0.08);
+          const emerald = hsvToHex((0.36 + r2 * 0.09) % 1, 0.72 + r3 * 0.16, 0.76 + r1 * 0.14);
+          const amber = hsvToHex((0.09 + r3 * 0.05) % 1, 0.82 + r1 * 0.12, 0.92 + r2 * 0.06);
+          const wild = hsvToHex((0.74 + r1 * 0.12) % 1, 0.68 + r2 * 0.18, 0.86);
+
+          const id = `vault-theme-${String(idx).padStart(3, '0')}`;
+          PRESET_THEMES.push({
+            id,
+            name: `${ser.prefixes[pIdx]} ${ser.suffixes[uIdx]}`,
+            category: ser.name,
+            rarity,
+            isVault: true,
+            unlockAchievement,
+            author: `CLI games ${ser.name}`,
+            builtin: true,
+            version: THEME_SCHEMA_VERSION,
+            tableBgColor,
+            tableAccent,
+            cardBorderColor,
+            cardBackStyle: `linear-gradient(135deg, ${backA} 0%, ${backB} 65%, #050912 100%)`,
+            faceOverlayOpacity: 0.28,
+            palette: { crimson, cobalt: '#2B7FFF', emerald, amber, wild },
+            colorBadges: { ...ser.badges },
+            images: { cardBack: null, cardFace: null, tableMat: null, colorFaces: {}, shapes: {} },
+          });
+        }
+      }
+    }
+  })();
+
+  function isThemeUnlocked(themeOrId, unlockedAchievementIds) {
+    const theme = typeof themeOrId === 'string'
+      ? PRESET_THEMES.find((t) => t.id === themeOrId)
+      : themeOrId;
+    if (!theme || !theme.unlockAchievement) return true;
+    if (!unlockedAchievementIds) return false;
+    if (Array.isArray(unlockedAchievementIds)) return unlockedAchievementIds.includes(theme.unlockAchievement);
+    if (unlockedAchievementIds instanceof Set) return unlockedAchievementIds.has(theme.unlockAchievement);
+    return Boolean(unlockedAchievementIds[theme.unlockAchievement]);
+  }
+
+  function getUnlockedThemeCount(unlockedAchievementIds) {
+    return PRESET_THEMES.filter((t) => isThemeUnlocked(t, unlockedAchievementIds)).length;
+  }
+
   function isSafeDataImageUrl(value) {
     if (value === null || value === undefined || value === '') return true;
     if (typeof value !== 'string') return false;
@@ -433,6 +546,9 @@
     THEME_SCHEMA_VERSION,
     MAX_THEME_BYTES,
     PRESET_THEMES,
+    VAULT_SERIES,
+    isThemeUnlocked,
+    getUnlockedThemeCount,
     isSafeDataImageUrl,
     cloneTheme,
     createBlankCustomTheme,

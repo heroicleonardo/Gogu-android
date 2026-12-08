@@ -21,6 +21,9 @@
       this.onEquip = options.onEquip;
       this.onToast = options.onToast;
       this.activeFilter = 'All';
+      this.activeSeries = 'Core';
+      this.searchQuery = '';
+      this.page = 1;
       this.previewEffectId = null;
       this.previewCardIdx = 0;
     }
@@ -124,89 +127,181 @@
         menuSummary.textContent = `Effect: ${Fx.getEffect(equippedId).name}`;
       }
 
-      // Filter pills
+      // Compact Uncluttered Toolbar (Rarity + Series + Search)
       const filterBar = document.getElementById('effects-filter-bar');
       if (filterBar) {
         filterBar.innerHTML = '';
-        for (const f of FILTERS) {
-          const btn = document.createElement('button');
-          btn.className = `btn btn-xs ${this.activeFilter === f ? 'btn-accent' : 'btn-secondary'}`;
-          btn.textContent = f === 'All' ? `All (${Fx.CARD_EFFECTS.length})` : f;
-          btn.addEventListener('click', () => {
-            this.activeFilter = f;
-            this.render();
-          });
-          filterBar.appendChild(btn);
+        const toolbar = document.createElement('div');
+        toolbar.className = 'studio-browse-toolbar';
+        toolbar.style.width = '100%';
+
+        const seriesSel = document.createElement('select');
+        seriesSel.setAttribute('aria-label', 'Filter Effect Series');
+        const seriesOpts = [
+          { id: 'Core', label: 'Core Effects (39)' },
+          { id: 'All', label: `All Effects (${Fx.CARD_EFFECTS.length})` },
+          ...(Fx.VAULT_SERIES || []).map((s) => ({ id: s.name, label: `${s.name} Series (30)` })),
+        ];
+        for (const s of seriesOpts) {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.label;
+          if (s.id === this.activeSeries) opt.selected = true;
+          seriesSel.appendChild(opt);
         }
-      }
-
-      // Render filtered gallery grid
-      const grid = document.getElementById('effects-grid');
-      if (grid) {
-        grid.innerHTML = '';
-        const theme = this.getTheme();
-        const sampleCard = PREVIEW_CARDS[0];
-
-        const filtered = Fx.CARD_EFFECTS.filter((fx) => {
-          const isUnl = Fx.isEffectUnlocked(fx.id, unlockedSet);
-          if (this.activeFilter === 'All') return true;
-          if (this.activeFilter === 'Unlocked') return isUnl;
-          if (this.activeFilter === 'Locked') return !isUnl;
-          return fx.rarity === this.activeFilter;
+        seriesSel.addEventListener('change', () => {
+          this.activeSeries = seriesSel.value;
+          this.page = 1;
+          this.renderGrid();
         });
 
-        for (const fx of filtered) {
-          const isUnl = Fx.isEffectUnlocked(fx.id, unlockedSet);
-          const isEq = fx.id === equippedId;
-          const tile = document.createElement('button');
-          tile.className = `effect-tile ${isEq ? 'equipped' : ''} ${isUnl ? '' : 'locked'}`;
-          tile.dataset.effectId = fx.id;
-
-          const miniStage = document.createElement('div');
-          miniStage.className = 'effect-mini-stage';
-          miniStage.appendChild(Renderer.renderCardElement(sampleCard, theme, fx.id));
-
-          const nameEl = document.createElement('strong');
-          nameEl.style.fontSize = '12.5px';
-          nameEl.textContent = `${isUnl ? '' : '🔒 '}${fx.name}`;
-
-          const badge = document.createElement('span');
-          badge.className = `rarity-badge rarity-${fx.rarity}`;
-          badge.textContent = fx.rarity;
-
-          tile.appendChild(miniStage);
-          tile.appendChild(nameEl);
-          tile.appendChild(badge);
-
-          if (isEq) {
-            const tag = document.createElement('div');
-            tag.className = 'effect-equipped-tag';
-            tag.textContent = 'Equipped ✓';
-            tile.appendChild(tag);
-          } else if (!isUnl && fx.unlockAchievement) {
-            const ach = this.getAchievementMeta(fx.unlockAchievement);
-            const note = document.createElement('div');
-            note.className = 'effect-lock-note';
-            note.textContent = `Unlock: ${ach.title}`;
-            tile.appendChild(note);
-          }
-
-          tile.addEventListener('click', () => {
-            this.previewEffectId = fx.id;
-            if (isUnl) {
-              this.tryEquip(fx.id);
-            } else {
-              this.renderStage();
-              const ach = this.getAchievementMeta(fx.unlockAchievement);
-              this.onToast(`Previewing ${fx.name} — complete "${ach.title}" (${ach.desc}) to unlock!`);
-            }
-          });
-
-          grid.appendChild(tile);
+        const rarSel = document.createElement('select');
+        rarSel.setAttribute('aria-label', 'Filter Effect Rarity');
+        for (const f of FILTERS) {
+          const opt = document.createElement('option');
+          opt.value = f;
+          opt.textContent = f === 'All' ? 'All Rarities' : f;
+          if (f === this.activeFilter) opt.selected = true;
+          rarSel.appendChild(opt);
         }
+        rarSel.addEventListener('change', () => {
+          this.activeFilter = rarSel.value;
+          this.page = 1;
+          this.renderGrid();
+        });
+
+        const searchIn = document.createElement('input');
+        searchIn.type = 'search';
+        searchIn.placeholder = `Search ${Fx.CARD_EFFECTS.length} effects...`;
+        searchIn.value = this.searchQuery;
+        searchIn.addEventListener('input', () => {
+          this.searchQuery = searchIn.value;
+          this.page = 1;
+          this.renderGrid();
+        });
+
+        toolbar.appendChild(seriesSel);
+        toolbar.appendChild(rarSel);
+        toolbar.appendChild(searchIn);
+        filterBar.appendChild(toolbar);
       }
 
+      this.renderGrid();
       this.renderStage();
+    }
+
+    renderGrid() {
+      const unlockedSet = this.getUnlockedAchievements();
+      const equippedId = this.getEquippedId() || 'none';
+      const grid = document.getElementById('effects-grid');
+      if (!grid) return;
+
+      grid.innerHTML = '';
+      const theme = this.getTheme();
+      const sampleCard = PREVIEW_CARDS[0];
+      const q = (this.searchQuery || '').trim().toLowerCase();
+
+      const filtered = Fx.CARD_EFFECTS.filter((fx) => {
+        if (this.activeSeries === 'Core' && fx.isVault) return false;
+        if (this.activeSeries !== 'All' && this.activeSeries !== 'Core' && fx.series !== this.activeSeries) return false;
+        if (q) {
+          const hay = `${fx.name} ${fx.series || ''} ${fx.rarity} ${fx.desc || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        const isUnl = Fx.isEffectUnlocked(fx.id, unlockedSet);
+        if (this.activeFilter === 'All') return true;
+        if (this.activeFilter === 'Unlocked') return isUnl;
+        if (this.activeFilter === 'Locked') return !isUnl;
+        return fx.rarity === this.activeFilter;
+      });
+
+      const PAGE_SIZE = 12;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (this.page > totalPages) this.page = totalPages;
+      if (this.page < 1) this.page = 1;
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="muted small" style="padding:12px;">No card effects match your filter.</div>';
+        return;
+      }
+
+      const slice = filtered.slice((this.page - 1) * PAGE_SIZE, this.page * PAGE_SIZE);
+      for (const fx of slice) {
+        const isUnl = Fx.isEffectUnlocked(fx.id, unlockedSet);
+        const isEq = fx.id === equippedId;
+        const tile = document.createElement('button');
+        tile.className = `effect-tile ${isEq ? 'equipped' : ''} ${isUnl ? '' : 'locked'}`;
+        tile.dataset.effectId = fx.id;
+
+        const miniStage = document.createElement('div');
+        miniStage.className = 'effect-mini-stage';
+        miniStage.appendChild(Renderer.renderCardElement(sampleCard, theme, fx.id));
+
+        const nameEl = document.createElement('strong');
+        nameEl.style.fontSize = '12.5px';
+        nameEl.textContent = `${isUnl ? '' : '🔒 '}${fx.name}`;
+
+        const badge = document.createElement('span');
+        badge.className = `rarity-badge rarity-${fx.rarity}`;
+        badge.textContent = fx.rarity;
+
+        tile.appendChild(miniStage);
+        tile.appendChild(nameEl);
+        tile.appendChild(badge);
+
+        if (isEq) {
+          const tag = document.createElement('div');
+          tag.className = 'effect-equipped-tag';
+          tag.textContent = 'Equipped ✓';
+          tile.appendChild(tag);
+        } else if (!isUnl && fx.unlockAchievement) {
+          const ach = this.getAchievementMeta(fx.unlockAchievement);
+          const note = document.createElement('div');
+          note.className = 'effect-lock-note';
+          note.textContent = `Unlock: ${ach.title}`;
+          tile.appendChild(note);
+        }
+
+        tile.addEventListener('click', () => {
+          this.previewEffectId = fx.id;
+          if (isUnl) {
+            this.tryEquip(fx.id);
+          } else {
+            this.renderStage();
+            const ach = this.getAchievementMeta(fx.unlockAchievement);
+            this.onToast(`Previewing ${fx.name} — complete "${ach.title}" (${ach.desc}) to unlock!`);
+          }
+        });
+
+        grid.appendChild(tile);
+      }
+
+      if (totalPages > 1) {
+        const pager = document.createElement('div');
+        pager.className = 'studio-pager';
+        pager.style.gridColumn = '1 / -1';
+        const info = document.createElement('span');
+        info.textContent = `Page ${this.page} / ${totalPages} (${filtered.length} effects)`;
+        const btns = document.createElement('div');
+        btns.className = 'btn-row';
+        const prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'btn btn-xs btn-secondary';
+        prev.textContent = '◀ Prev';
+        prev.disabled = this.page <= 1;
+        prev.addEventListener('click', () => { this.page -= 1; this.renderGrid(); });
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn btn-xs btn-secondary';
+        next.textContent = 'Next ▶';
+        next.disabled = this.page >= totalPages;
+        next.addEventListener('click', () => { this.page += 1; this.renderGrid(); });
+        btns.appendChild(prev);
+        btns.appendChild(next);
+        pager.appendChild(info);
+        pager.appendChild(btns);
+        grid.appendChild(pager);
+      }
     }
   }
 

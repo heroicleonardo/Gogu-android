@@ -706,6 +706,129 @@
   color: #86efac;
 }
 
+/* ==========================================================
+   300 COLLECTOR VAULT CARD EFFECT ARCHETYPES (GPU 60 FPS)
+   Driven by --fx-a, --fx-b & --fx-speed CSS variables!
+   ========================================================== */
+.gogu-card.fx-gen-orbit {
+  box-shadow: 0 0 14px color-mix(in srgb, var(--fx-a, #2B7FFF) 65%, transparent), 0 8px 18px rgba(0,0,0,0.5);
+}
+.gogu-card.fx-gen-orbit::before {
+  inset: -4px;
+  padding: 4px;
+  background: conic-gradient(from var(--fx-angle), transparent 0deg, var(--fx-a, #f97316) 55deg, var(--fx-b, #fef08a) 110deg, transparent 175deg, var(--fx-a, #f97316) 240deg, var(--fx-b, #fef08a) 295deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: fxOrbitSpin var(--fx-speed, 2.4s) linear infinite;
+}
+
+.gogu-card.fx-gen-rainbow {
+  box-shadow: 0 0 16px color-mix(in srgb, var(--fx-a, #a855f7) 58%, transparent), 0 8px 18px rgba(0,0,0,0.48);
+}
+.gogu-card.fx-gen-rainbow::before {
+  inset: -3px;
+  padding: 3px;
+  background: conic-gradient(from var(--fx-angle), #ef4444, #f59e0b, #22c55e, #2B7FFF, var(--fx-a, #a855f7), var(--fx-b, #f472b6), #ef4444);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: fxOrbitSpin var(--fx-speed, 2.8s) linear infinite;
+}
+.gogu-card.fx-gen-rainbow::after {
+  background: linear-gradient(125deg, transparent 22%, color-mix(in srgb, var(--fx-b, #ffffff) 42%, transparent) 48%, transparent 74%);
+  background-size: 220% 220%;
+  mix-blend-mode: screen;
+  animation: fxHoloSweep var(--fx-speed, 3.2s) ease-in-out infinite;
+}
+
+.gogu-card.fx-gen-sweep {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fx-a, #38bdf8) 55%, transparent), inset 0 0 10px color-mix(in srgb, var(--fx-b, #ffffff) 28%, transparent);
+}
+.gogu-card.fx-gen-sweep::before {
+  background: linear-gradient(118deg, transparent 26%, color-mix(in srgb, var(--fx-a, #38bdf8) 45%, transparent) 46%, color-mix(in srgb, var(--fx-b, #ffffff) 62%, transparent) 52%, transparent 70%);
+  mix-blend-mode: screen;
+  animation: fxShineGlide var(--fx-speed, 2.8s) ease-in-out infinite;
+}
+
+.gogu-card.fx-gen-pulse {
+  box-shadow: 0 0 14px color-mix(in srgb, var(--fx-a, #22d3ee) 72%, transparent), 0 0 24px color-mix(in srgb, var(--fx-b, #e879f9) 42%, transparent);
+  animation: fxPulseGlow var(--fx-speed, 2.2s) ease-in-out infinite;
+}
+.gogu-card.fx-gen-pulse::before {
+  inset: -3px;
+  padding: 2.5px;
+  background: linear-gradient(155deg, var(--fx-a, #22d3ee), var(--fx-b, #e879f9));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.gogu-card.fx-gen-scan {
+  box-shadow: 0 0 14px color-mix(in srgb, var(--fx-a, #22c55e) 60%, transparent);
+}
+.gogu-card.fx-gen-scan::before {
+  background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--fx-a, #22c55e) 24%, transparent) 0 2px, transparent 2px 7px);
+  animation: fxScanScroll var(--fx-speed, 2.0s) linear infinite;
+}
+.gogu-card.fx-gen-scan::after {
+  inset: -2px;
+  padding: 2px;
+  background: linear-gradient(180deg, var(--fx-a, #22c55e), var(--fx-b, #38bdf8));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.gogu-card.fx-gen-glow {
+  box-shadow: 0 0 16px color-mix(in srgb, var(--fx-a, #a855f7) 68%, transparent), inset 0 0 14px color-mix(in srgb, var(--fx-b, #fbbf24) 34%, transparent);
+}
+.gogu-card.fx-gen-glow::before {
+  inset: -2px;
+  padding: 2px;
+  background: linear-gradient(135deg, var(--fx-a, #a855f7), var(--fx-b, #fbbf24));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Compact Uncluttered Toolbar & Pagination Bar for 313 Themes & 339 Effects */
+.studio-browse-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.studio-browse-toolbar select,
+.studio-browse-toolbar input[type="search"] {
+  background: rgba(9, 14, 24, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.studio-browse-toolbar input[type="search"] {
+  flex: 1;
+  min-width: 140px;
+}
+.studio-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.theme-quick-pill.locked {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
 @media (max-width: 960px) {
   .effects-layout {
     grid-template-columns: 1fr;

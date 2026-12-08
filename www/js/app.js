@@ -484,7 +484,9 @@
     if (soloName) soloName.textContent = activeTheme.name;
     if (mpName) mpName.textContent = activeTheme.name;
 
-    const builtinThemes = allThemes.filter((t) => t.builtin !== false);
+    const unlockedSet = getUnlockedAchievementSet();
+    const coreThemes = allThemes.filter((t) => t.builtin !== false && !t.isVault);
+    const unlockedVaultThemes = allThemes.filter((t) => t.builtin !== false && t.isVault && Themes.isThemeUnlocked(t, unlockedSet));
     const customThemes = allThemes.filter((t) => t.builtin === false);
 
     for (const id of ['solo-theme-picker', 'mp-waiting-theme-picker']) {
@@ -518,17 +520,12 @@
         sel.appendChild(grp);
       };
 
+      appendGroup(`Core Themes (${coreThemes.length})`, coreThemes);
+      if (unlockedVaultThemes.length) {
+        appendGroup(`Unlocked Collector Themes (${unlockedVaultThemes.length} / 300)`, unlockedVaultThemes);
+      }
       if (customThemes.length) {
-        appendGroup('Built-in Themes', builtinThemes);
-        appendGroup('Custom & Saved Themes', customThemes);
-      } else {
-        for (const th of allThemes) {
-          const opt = document.createElement('option');
-          opt.value = th.id;
-          opt.textContent = th.name;
-          if (th.id === activeId) opt.selected = true;
-          sel.appendChild(opt);
-        }
+        appendGroup(`Custom & Saved Themes (${customThemes.length})`, customThemes);
       }
 
       sel.addEventListener('change', async () => {
@@ -1243,8 +1240,12 @@
     const res = await GoogleAcct.unlockAchievement(id);
     if (res && res.newlyUnlocked && res.achievement) {
       Sfx.goguCall();
-      const unlockedEffects = Fx ? Fx.CARD_EFFECTS.filter((f) => f.unlockAchievement === id).map((f) => f.name) : [];
-      const fxNote = unlockedEffects.length ? ` Unlocked Effect: ${unlockedEffects.join(' & ')}!` : '';
+      const unlockedEffectsCount = Fx ? Fx.CARD_EFFECTS.filter((f) => f.unlockAchievement === id).length : 0;
+      const unlockedThemesCount = Themes ? Themes.PRESET_THEMES.filter((t) => t.unlockAchievement === id).length : 0;
+      const rewardParts = [];
+      if (unlockedThemesCount) rewardParts.push(`${unlockedThemesCount} Themes`);
+      if (unlockedEffectsCount) rewardParts.push(`${unlockedEffectsCount} Card Effects`);
+      const fxNote = rewardParts.length ? ` Unlocked ${rewardParts.join(' & ')}!` : '';
       if (Notifs) {
         Notifs.notifyBadgeUnlocked(res.achievement.title, `${res.achievement.desc}${fxNote}`);
       } else {
@@ -1253,6 +1254,8 @@
       state.googleStatus = GoogleAcct.getStatus();
       renderGoogleView();
       if (effectsMenuController) effectsMenuController.render();
+      if (studioController) studioController.renderStudio();
+      renderWaitingThemePickers();
       if (id !== 'CARD_COLLECTOR' && getUnlockedAchievementSet().size >= 6) {
         await unlockBadge('CARD_COLLECTOR');
       }
@@ -4220,6 +4223,7 @@
       },
       onToast: showToast,
       onAchievement: unlockBadge,
+      getUnlockedAchievements: () => getUnlockedAchievementSet(),
     });
 
     document.getElementById('btn-effects-back-table').addEventListener('click', () => switchView('table'));

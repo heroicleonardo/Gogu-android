@@ -70,9 +70,17 @@
     const symMarkup = buildSymbolMarkup(card.symbol, t);
 
     const cardEl = document.createElement('div');
-    const cleanFx = (typeof effectId === 'string' && effectId && effectId !== 'none') ? ` fx-${effectId}` : ' fx-none';
+    const FxLib = root.GoguCardEffects;
+    const fxObj = (FxLib && typeof effectId === 'string' && effectId && effectId !== 'none') ? FxLib.getEffect(effectId) : null;
+    const genClass = (fxObj && fxObj.isVault && fxObj.style) ? ` fx-gen-${fxObj.style}` : '';
+    const cleanFx = (typeof effectId === 'string' && effectId && effectId !== 'none') ? ` fx-${effectId}${genClass}` : ' fx-none';
     const accentHex = card.color === 'cobalt' ? C.COLOR_META.cobalt.hex : (card.color === 'wild' ? '#60A5FA' : baseHex);
     cardEl.className = `gogu-card color-${card.color}${cleanFx}${faceImg ? ' has-face-img' : ' promo-obsidian-card'}`;
+    if (fxObj && fxObj.isVault && fxObj.colorA) {
+      cardEl.style.setProperty('--fx-a', fxObj.colorA);
+      cardEl.style.setProperty('--fx-b', fxObj.colorB || '#ffffff');
+      cardEl.style.setProperty('--fx-speed', `${fxObj.speed || 2.6}s`);
+    }
     cardEl.style.setProperty('--card-accent', accentHex);
     cardEl.style.setProperty('--card-glow', hexToRgba(accentHex, 0.58));
     cardEl.style.setProperty('--card-glow-soft', hexToRgba(accentHex, 0.24));
@@ -225,9 +233,13 @@
       this.onThemeChange = options.onThemeChange;
       this.onToast = options.onToast;
       this.onAchievement = options.onAchievement;
+      this.getUnlockedAchievements = options.getUnlockedAchievements || (() => new Set());
       this.customThemes = [];
       this.activeThemeId = Themes.PRESET_THEMES[0].id;
-      this.activeCategory = 'All';
+      this.activeCategory = 'Core';
+      this.searchQuery = '';
+      this.page = 1;
+      this.previewThemeId = null;
     }
 
     async init() {
@@ -262,9 +274,26 @@
       return this.getAllThemes().find((t) => t.id === this.activeThemeId) || Themes.PRESET_THEMES[0];
     }
 
+    isThemeUnlocked(theme) {
+      if (!theme || !theme.unlockAchievement) return true;
+      return Themes.isThemeUnlocked(theme, this.getUnlockedAchievements());
+    }
+
+    getAchievementMeta(achId) {
+      return C.ACHIEVEMENTS.find((a) => a.id === achId) || { title: achId, desc: '' };
+    }
+
     async selectThemeById(themeId) {
       const found = this.getAllThemes().find((t) => t.id === themeId);
       if (!found) return null;
+      if (!this.isThemeUnlocked(found)) {
+        const ach = this.getAchievementMeta(found.unlockAchievement);
+        this.previewThemeId = found.id;
+        this.renderPreview(found);
+        this.onToast(`Previewing "${found.name}" — unlock "${ach.title}" (${ach.desc}) to equip!`);
+        return null;
+      }
+      this.previewThemeId = null;
       this.activeThemeId = found.id;
       await this.persist();
       this.renderStudio();
@@ -460,9 +489,12 @@
 
     renderStudio() {
       const theme = this.getActiveTheme();
+      const unlockedSet = this.getUnlockedAchievements();
       const select = document.getElementById('theme-select');
       select.innerHTML = '';
-      for (const t of this.getAllThemes()) {
+      const allThemes = this.getAllThemes();
+      for (const t of allThemes) {
+        if (!this.isThemeUnlocked(t)) continue;
         const opt = document.createElement('option');
         opt.value = t.id;
         const cat = t.category ? `${t.category} • ` : '';
@@ -474,47 +506,58 @@
       const catTabs = document.getElementById('theme-category-tabs');
       const pillsWrap = document.getElementById('theme-preset-pills');
       if (catTabs && pillsWrap) {
-        const cats = ['All', 'Element', 'Season', 'Classic', 'Custom'];
-        catTabs.innerHTML = '';
-        for (const c of cats) {
-          const b = document.createElement('button');
-          b.className = `btn btn-xs ${this.activeCategory === c ? 'btn-accent' : 'btn-secondary'}`;
-          const count = c === 'Element' || c === 'Season'
-            ? Themes.PRESET_THEMES.filter((t) => t.category === c).length
-            : 0;
-          b.textContent = c === 'Element'
-            ? `Elements (${count})`
-            : (c === 'Season' ? `Seasons (${count})` : c);
-          b.addEventListener('click', () => {
-            this.activeCategory = c;
-            this.renderStudio();
-          });
-          catTabs.appendChild(b);
-        }
+        const unlockedTotal = Themes.getUnlockedThemeCount(unlockedSet);
+        const seriesNames = (Themes.VAULT_SERIES || []).map((s) => s.name);
+        const catOptions = [
+          { id: 'Core', label: 'Core Themes (13)' },
+          { id: 'Unlocked', label: `Unlocked (${unlockedTotal + this.customThemes.length})` },
+          { id: 'All', label: `All Themes (${allThemes.length})` },
+          { id: 'Element', label: 'Elements (5)' },
+          { id: 'Season', label: 'Seasons (4)' },
+          { id: 'Classic', label: 'Classic (4)' },
+          ...seriesNames.map((n) => ({ id: n, label: `${n} Series (30)` })),
+          { id: 'Custom', label: `My Custom (${this.customThemes.length})` },
+        ];
 
-        pillsWrap.innerHTML = '';
-        const list = this.getAllThemes().filter((t) => {
-          if (this.activeCategory === 'All') return true;
-          if (this.activeCategory === 'Custom') return !t.builtin;
-          return (t.category || 'Classic') === this.activeCategory;
-        });
-        for (const t of list) {
-          const btn = document.createElement('button');
-          btn.className = `theme-quick-pill ${t.id === theme.id ? 'active' : ''}`;
-          btn.dataset.themeId = t.id;
-          const swatch = t.images && t.images.cardBack
-            ? `background-image:url('${t.images.cardBack}');background-size:cover;background-position:center;`
-            : `background:${t.cardBackStyle};`;
-          btn.innerHTML = `<span class="theme-pill-swatch" style="${swatch}"></span><span>${t.name}</span>`;
-          btn.addEventListener('click', async () => {
-            this.activeThemeId = t.id;
-            await this.persist();
-            this.renderStudio();
-            this.onThemeChange(this.getActiveTheme());
-            this.onToast(`Switched card theme to "${t.name}"!`);
-          });
-          pillsWrap.appendChild(btn);
+        catTabs.innerHTML = '';
+        const toolbar = document.createElement('div');
+        toolbar.className = 'studio-browse-toolbar';
+
+        const catSelect = document.createElement('select');
+        catSelect.setAttribute('aria-label', 'Filter Theme Category');
+        for (const optDef of catOptions) {
+          const opt = document.createElement('option');
+          opt.value = optDef.id;
+          opt.textContent = optDef.label;
+          if (optDef.id === this.activeCategory) opt.selected = true;
+          catSelect.appendChild(opt);
         }
+        catSelect.addEventListener('change', () => {
+          this.activeCategory = catSelect.value;
+          this.page = 1;
+          this.renderStudio();
+        });
+
+        const searchIn = document.createElement('input');
+        searchIn.type = 'search';
+        searchIn.placeholder = `Search ${allThemes.length} themes...`;
+        searchIn.value = this.searchQuery;
+        searchIn.addEventListener('input', () => {
+          this.searchQuery = searchIn.value;
+          this.page = 1;
+          this.renderThemePills(pillsWrap, theme);
+        });
+
+        const badgePill = document.createElement('span');
+        badgePill.className = 'pill-badge';
+        badgePill.textContent = `${unlockedTotal} / ${Themes.PRESET_THEMES.length} Unlocked`;
+
+        toolbar.appendChild(catSelect);
+        toolbar.appendChild(searchIn);
+        toolbar.appendChild(badgePill);
+        catTabs.appendChild(toolbar);
+
+        this.renderThemePills(pillsWrap, theme);
       }
 
       document.getElementById('theme-name-input').value = theme.name;
@@ -621,7 +664,91 @@
         shapeGrid.appendChild(tile);
       }
 
-      this.renderPreview(theme);
+      const previewTarget = (this.previewThemeId && this.getAllThemes().find((t) => t.id === this.previewThemeId)) || theme;
+      this.renderPreview(previewTarget);
+    }
+
+    renderThemePills(pillsWrap, activeTheme) {
+      const q = (this.searchQuery || '').trim().toLowerCase();
+      const list = this.getAllThemes().filter((t) => {
+        if (q) {
+          const hay = `${t.name} ${t.category || ''} ${t.rarity || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (this.activeCategory === 'All') return true;
+        if (this.activeCategory === 'Core') return t.builtin && !t.isVault;
+        if (this.activeCategory === 'Unlocked') return this.isThemeUnlocked(t);
+        if (this.activeCategory === 'Custom') return !t.builtin;
+        return (t.category || 'Classic') === this.activeCategory;
+      });
+
+      const PAGE_SIZE = 12;
+      const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+      if (this.page > totalPages) this.page = totalPages;
+      if (this.page < 1) this.page = 1;
+
+      pillsWrap.innerHTML = '';
+      if (!list.length) {
+        pillsWrap.innerHTML = '<div class="muted small" style="padding:8px 0;">No themes match your filter.</div>';
+        return;
+      }
+
+      const slice = list.slice((this.page - 1) * PAGE_SIZE, this.page * PAGE_SIZE);
+      for (const t of slice) {
+        const unlocked = this.isThemeUnlocked(t);
+        const btn = document.createElement('button');
+        btn.className = `theme-quick-pill ${t.id === activeTheme.id ? 'active' : ''} ${unlocked ? '' : 'locked'}`;
+        btn.dataset.themeId = t.id;
+        const swatch = t.images && t.images.cardBack
+          ? `background-image:url('${t.images.cardBack}');background-size:cover;background-position:center;`
+          : `background:${t.cardBackStyle};`;
+        const lockPrefix = unlocked ? '' : '🔒 ';
+        btn.innerHTML = `<span class="theme-pill-swatch" style="${swatch}"></span><span>${lockPrefix}${t.name}</span>`;
+        btn.addEventListener('click', async () => {
+          if (!unlocked) {
+            const ach = this.getAchievementMeta(t.unlockAchievement);
+            this.previewThemeId = t.id;
+            this.renderPreview(t);
+            this.onToast(`Previewing "${t.name}" — complete "${ach.title}" (${ach.desc}) to unlock!`);
+            return;
+          }
+          this.previewThemeId = null;
+          this.activeThemeId = t.id;
+          await this.persist();
+          this.renderStudio();
+          this.onThemeChange(this.getActiveTheme());
+          this.onToast(`Switched card theme to "${t.name}"!`);
+        });
+        pillsWrap.appendChild(btn);
+      }
+
+      if (totalPages > 1) {
+        const pager = document.createElement('div');
+        pager.className = 'studio-pager';
+        pager.style.gridColumn = '1 / -1';
+        pager.style.width = '100%';
+        const info = document.createElement('span');
+        info.textContent = `Page ${this.page} / ${totalPages} (${list.length} themes)`;
+        const btns = document.createElement('div');
+        btns.className = 'btn-row';
+        const prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'btn btn-xs btn-secondary';
+        prev.textContent = '◀ Prev';
+        prev.disabled = this.page <= 1;
+        prev.addEventListener('click', () => { this.page -= 1; this.renderThemePills(pillsWrap, activeTheme); });
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'btn btn-xs btn-secondary';
+        next.textContent = 'Next ▶';
+        next.disabled = this.page >= totalPages;
+        next.addEventListener('click', () => { this.page += 1; this.renderThemePills(pillsWrap, activeTheme); });
+        btns.appendChild(prev);
+        btns.appendChild(next);
+        pager.appendChild(info);
+        pager.appendChild(btns);
+        pillsWrap.appendChild(pager);
+      }
     }
 
     renderPreview(theme) {

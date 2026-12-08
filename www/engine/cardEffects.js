@@ -51,6 +51,90 @@
     { id: 'celestial-prism', name: 'Celestial Mythic', rarity: 'Mythic', unlockAchievement: 'CARD_COLLECTOR', desc: 'Ultimate turbo-spinning celestial rainbow orbit + twin starlight flares!' },
   ];
 
+  // ============================================================
+  // 300 CURATED-RANDOM GOGU COLLECTOR CARD EFFECTS (Achievement-Unlockable!)
+  // 10 Gogu Series x 30 Effects, evenly distributed across all 12 Badges (25 / badge).
+  // ============================================================
+  const VAULT_SERIES = [
+    { name: 'Prism',     hueBase: 0.56, prefixes: ['Prism', 'Crystal', 'Refract', 'Quartz', 'Opal', 'Diamond'],     fxWords: ['Refraction', 'Beam', 'Facet', 'Halo', 'Glint'],       styles: ['rainbow', 'sweep', 'orbit'] },
+    { name: 'Obsidian',  hueBase: 0.68, prefixes: ['Obsidian', 'Onyx', 'Velvet', 'Noir', 'Eclipse', 'Shadow'],      fxWords: ['Veil', 'Edge', 'Shimmer', 'Rim', 'Aura'],             styles: ['glow', 'sweep', 'pulse'] },
+    { name: 'Elemental', hueBase: 0.05, prefixes: ['Magma', 'Tidal', 'Volt', 'Verdant', 'Tempest', 'Plasma'],       fxWords: ['Vortex', 'Surge', 'Flare', 'Current', 'Cyclone'],     styles: ['orbit', 'pulse', 'sweep'] },
+    { name: 'Cosmic',    hueBase: 0.75, prefixes: ['Nebula', 'Pulsar', 'Astral', 'Quasar', 'Starlight', 'Nova'],    fxWords: ['Comet', 'Corona', 'Drift', 'Ring', 'Nebula'],         styles: ['orbit', 'rainbow', 'glow'] },
+    { name: 'Arcade',    hueBase: 0.86, prefixes: ['Cyber', 'Synth', 'Laser', 'Hyper', 'Vector', 'Neon'],           fxWords: ['Scan', 'Matrix', 'Overdrive', 'Signal', 'Wave'],      styles: ['scan', 'pulse', 'rainbow'] },
+    { name: 'Botanical', hueBase: 0.39, prefixes: ['Sakura', 'Jade', 'Lotus', 'Canopy', 'Bamboo', 'Fern'],          fxWords: ['Petal', 'Breeze', 'Bloom', 'Dew', 'Mist'],            styles: ['sweep', 'pulse', 'glow'] },
+    { name: 'Royal',     hueBase: 0.94, prefixes: ['Imperial', 'Gilded', 'Sovereign', 'Velour', 'Regal', 'Crowned'], fxWords: ['Crest', 'Foil', 'Luster', 'Crown', 'Signet'],         styles: ['sweep', 'glow', 'orbit'] },
+    { name: 'Arctic',    hueBase: 0.54, prefixes: ['Glacier', 'Polar', 'Frost', 'Aurora', 'Boreal', 'Iceberg'],     fxWords: ['Crystal', 'Curtain', 'Frost', 'Glint', 'Shiver'],     styles: ['sweep', 'scan', 'orbit'] },
+    { name: 'Solar',     hueBase: 0.11, prefixes: ['Solar', 'Amber', 'Solstice', 'Dune', 'Helios', 'Mirage'],       fxWords: ['Sunbeam', 'Corona', 'Ember', 'Dawn', 'Ray'],          styles: ['pulse', 'sweep', 'orbit'] },
+    { name: 'Mythic',    hueBase: 0.79, prefixes: ['Aether', 'Celestial', 'Dragon', 'Phoenix', 'Arcane', 'Rune'],   fxWords: ['Wings', 'Rift', 'Singularity', 'Orbit', 'Ascent'],    styles: ['orbit', 'rainbow', 'pulse'] },
+  ];
+
+  function hsvToHex(h, s, v) {
+    const hue = ((h % 1) + 1) % 1;
+    const i = Math.floor(hue * 6);
+    const f = hue * 6 - i;
+    const p = v * (1 - s);
+    const q = v * (1 - f * s);
+    const t = v * (1 - (1 - f) * s);
+    let r = 0, g = 0, b = 0;
+    switch (i % 6) {
+      case 0: r = v; g = t; b = p; break;
+      case 1: r = q; g = v; b = p; break;
+      case 2: r = p; g = v; b = t; break;
+      case 3: r = p; g = q; b = v; break;
+      case 4: r = t; g = p; b = v; break;
+      case 5: r = v; g = p; b = q; break;
+    }
+    const toHex = (n) => Math.max(0, Math.min(255, Math.round(n * 255))).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  (function appendVaultEffects() {
+    const achIds = [
+      'FIRST_WIN', 'GOGU_CALLER', 'CATCH_EM', 'THEME_CREATOR',
+      'MULTIPLAYER_HOST', 'SHAPE_MASTER', 'WIN_STREAK_3', 'RULE_EXPLORER',
+      'MUSIC_DJ', 'SOCIAL_BUTTERFLY', 'STACK_SURVIVOR', 'CARD_COLLECTOR',
+    ];
+    const rarities = ['Rare', 'Epic', 'Legendary', 'Mythic'];
+    let seed = 20261208;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    let idx = 0;
+    for (const ser of VAULT_SERIES) {
+      for (let pIdx = 0; pIdx < ser.prefixes.length; pIdx++) {
+        for (let uIdx = 0; uIdx < ser.fxWords.length; uIdx++) {
+          idx += 1;
+          const r1 = nextRand();
+          const r2 = nextRand();
+          const r3 = nextRand();
+          const rarity = rarities[(idx - 1) % 4];
+          const unlockAchievement = achIds[(idx - 1) % achIds.length];
+          const h = (ser.hueBase + ((pIdx + 1) * 0.025) + ((uIdx + 1) * 0.015) + (r1 * 0.04)) % 1;
+          const style = ser.styles[(idx - 1) % ser.styles.length];
+          const colorA = hsvToHex(h, 0.78 + r1 * 0.18, 0.96);
+          const colorB = hsvToHex((h + 0.18 + r2 * 0.24) % 1, 0.72 + r3 * 0.22, 0.98);
+          const speed = Number((2.2 + (idx % 5) * 0.45).toFixed(2));
+          const id = `vault-fx-${String(idx).padStart(3, '0')}`;
+          CARD_EFFECTS.push({
+            id,
+            name: `${ser.prefixes[pIdx]} ${ser.fxWords[uIdx]}`,
+            series: ser.name,
+            rarity,
+            isVault: true,
+            unlockAchievement,
+            style,
+            colorA,
+            colorB,
+            speed,
+            desc: `${ser.name} Series ${rarity} ${style} aura tailored for Gogu's obsidian paperboard cards.`,
+          });
+        }
+      }
+    }
+  })();
+
   const EFFECT_MAP = {};
   for (const fx of CARD_EFFECTS) {
     EFFECT_MAP[fx.id] = fx;
@@ -80,6 +164,7 @@
   return {
     CARD_EFFECTS,
     EFFECT_MAP,
+    VAULT_SERIES,
     getEffect,
     isEffectUnlocked,
     getUnlockedCount,

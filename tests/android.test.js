@@ -54,13 +54,15 @@ test('Google Account UI and Capacitor Android native project are properly genera
   assert.equal(fs.existsSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'mipmap-xxxhdpi', 'ic_launcher.png')), true);
 });
 
-test('Android Gogu engine enforces 2-4 players, custom rules, 13 Element/Season themes (Red=Fire, Blue=Water, Yellow=Electric, Green=Grass), 39 card effects, and uniform cobalt blue', () => {
+test('Android Gogu engine enforces 2-4 players, custom rules, 313 themes (13 Core + 300 Achievement Collector), 339 card effects, and uniform cobalt blue', () => {
   assert.throws(() => Engine.createGame({ playerCount: 1 }), /at least 2 players/i);
   const g = Engine.createGame({ playerCount: 3, seed: 77, rules: { stackDraw2: true, circleRotateHands: true } });
   assert.equal(g.players.length, 3);
   assert.equal(g.rules.stackDraw2, true);
   assert.equal(g.rules.circleRotateHands, true);
-  assert.equal(Themes.PRESET_THEMES.length, 13);
+  assert.equal(Themes.PRESET_THEMES.length, 313);
+  const vaultThemes = Themes.PRESET_THEMES.filter((t) => t.isVault);
+  assert.equal(vaultThemes.length, 300);
   for (const reqTheme of [
     'element-all', 'element-fire', 'element-water', 'element-electric', 'element-grass',
     'season-spring', 'season-summer', 'season-autumn', 'season-winter',
@@ -69,6 +71,11 @@ test('Android Gogu engine enforces 2-4 players, custom rules, 13 Element/Season 
   }
   for (const p of Themes.PRESET_THEMES) {
     assert.equal(p.palette.cobalt, '#2B7FFF');
+    if (p.isVault) {
+      assert.ok(p.unlockAchievement, `Vault theme ${p.id} must unlock via achievement`);
+      assert.equal(Themes.isThemeUnlocked(p, new Set()), false);
+      assert.equal(Themes.isThemeUnlocked(p, new Set([p.unlockAchievement])), true);
+    }
     if (p.category === 'Element') {
       assert.equal(p.colorBadges.crimson, 'FIRE');
       assert.equal(p.colorBadges.cobalt, 'WATER');
@@ -77,7 +84,14 @@ test('Android Gogu engine enforces 2-4 players, custom rules, 13 Element/Season 
       assert.ok(p.images.colorFaces.crimson && p.images.colorFaces.cobalt && p.images.colorFaces.amber && p.images.colorFaces.emerald);
     }
   }
-  assert.equal(CardEffects.CARD_EFFECTS.length, 39);
+  assert.equal(CardEffects.CARD_EFFECTS.length, 339);
+  const vaultFx = CardEffects.CARD_EFFECTS.filter((e) => e.isVault);
+  assert.equal(vaultFx.length, 300);
+  for (const fx of vaultFx) {
+    assert.ok(fx.unlockAchievement, `Vault effect ${fx.id} must unlock via achievement`);
+    assert.equal(CardEffects.isEffectUnlocked(fx.id, new Set()), false);
+    assert.equal(CardEffects.isEffectUnlocked(fx.id, new Set([fx.unlockAchievement])), true);
+  }
   for (const reqFx of ['holographic', 'flame-orbit', 'water-orbit', 'wind-orbit', 'season-orbit']) {
     assert.equal(CardEffects.CARD_EFFECTS.some((e) => e.id === reqFx), true, `Missing effect ${reqFx}`);
   }
