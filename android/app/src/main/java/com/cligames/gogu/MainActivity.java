@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -34,6 +35,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.common.AccountPicker;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
@@ -42,7 +44,8 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 
 import org.json.JSONObject;
 
-import java.util.concurrent.Executors;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends BridgeActivity {
     private static final String CHANNEL_BADGES = "gogu_badges";
@@ -51,22 +54,14 @@ public class MainActivity extends BridgeActivity {
             "906539560513-mp3okrmcnb4a7ril4fbuj8gn0dchc4dq.apps.googleusercontent.com";
 
     private volatile String pendingSpotifyCallback = null;
+    private final AtomicInteger signInSeq = new AtomicInteger(0);
     private CredentialManager credentialManager;
     private ActivityResultLauncher<Intent> accountPickerLauncher;
     private ActivityResultLauncher<String> notificationPermissionLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-
-        try {
-            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(true);
-            FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(true);
-        } catch (Exception ignored) {
-        }
-
-        credentialManager = CredentialManager.create(this);
-
+        // Register ActivityResultLaunchers BEFORE super.onCreate()/load() so they are always ready
         accountPickerLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
@@ -97,6 +92,15 @@ public class MainActivity extends BridgeActivity {
                 granted -> dispatchNotificationPermissionResult(Boolean.TRUE.equals(granted))
         );
 
+        super.onCreate(savedInstanceState);
+
+        try {
+            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(true);
+            FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(true);
+        } catch (Exception ignored) {
+        }
+
+        credentialManager = CredentialManager.create(this);
         createNotificationChannels();
         handleIncomingIntent(getIntent());
     }
@@ -221,9 +225,23 @@ public class MainActivity extends BridgeActivity {
 
     private void launchAndroidAccountChooser() {
         runOnUiThread(() -> {
+            // 1. Prefer Google Play Services AccountPicker with alwaysShowAccountPicker(true)
+            //    so Android 11-16 (API 30-36) reliably displays the Google Account selector!
+            try {
+                AccountPicker.AccountChooserOptions options = new AccountPicker.AccountChooserOptions.Builder()
+                        .setAllowableAccountsTypes(Collections.singletonList("com.google"))
+                        .setAlwaysShowAccountPicker(true)
+                        .build();
+                Intent gmsIntent = AccountPicker.newChooseAccountIntent(options);
+                accountPickerLauncher.launch(gmsIntent);
+                return;
+            } catch (Exception ignored) {
+            }
+
+            // 2. Fallback to Android system AccountManager chooser
             try {
                 Intent intent = AccountManager.newChooseAccountIntent(
-                        null, null, new String[]{"com.google"}, null, null, null, null
+                        null, null, new String[]{"com.google"}, "Sign in to Gogu", null, null, null
                 );
                 accountPickerLauncher.launch(intent);
             } catch (Exception e) {
@@ -233,8 +251,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void launchCredentialManagerGoogleSignIn(String webClientId, boolean explicitButtonTap) {
+        final int reqId = signInSeq.incrementAndGet();
+        final long startedAtMs = SystemClock.elapsedRealtime();
+
         runOnUiThread(() -> {
             try {
+                if (credentialManager == null) {
+                    credentialManager = CredentialManager.create(this);
+                }
                 GetCredentialRequest.Builder reqBuilder = new GetCredentialRequest.Builder();
                 if (explicitButtonTap) {
                     GetSignInWithGoogleOption signInOpt = new GetSignInWithGoogleOption.Builder(webClientId).build();
@@ -252,21 +276,31 @@ public class MainActivity extends BridgeActivity {
                         this,
                         reqBuilder.build(),
                         null,
-                        Executors.newSingleThreadExecutor(),
+                        ContextCompat.getMainExecutor(this),
                         new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                             @Override
                             public void onResult(GetCredentialResponse response) {
+                                if (reqId != signInSeq.get()) return;
                                 handleCredentialResponse(response);
                             }
 
                             @Override
                             public void onError(@NonNull GetCredentialException e) {
+                                // Ignore stale auto-prompt callbacks superseded by an explicit button tap!
+                                if (reqId != signInSeq.get()) return;
                                 try {
-                                    FirebaseCrashlytics.getInstance().log("Google CredentialManager error: " + e.getMessage());
+                                    FirebaseCrashlytics.getInstance().log("CredentialManager fallback: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                                 } catch (Exception ignored) {
                                 }
+                                long elapsed = SystemClock.elapsedRealtime() - startedAtMs;
                                 if (e instanceof GetCredentialCancellationException) {
-                                    dispatchGoogleSignInCancelled();
+                                    // If Credential Manager instantly dismissed itself (< 1.2s, common when Play App Signing
+                                    // SHA-1 isn't registered yet), fall back to the Play Services Google Account Picker!
+                                    if (explicitButtonTap && elapsed < 1200L) {
+                                        launchAndroidAccountChooser();
+                                    } else {
+                                        dispatchGoogleSignInCancelled();
+                                    }
                                 } else if (explicitButtonTap) {
                                     launchAndroidAccountChooser();
                                 } else {
@@ -276,6 +310,7 @@ public class MainActivity extends BridgeActivity {
                         }
                 );
             } catch (Exception e) {
+                if (reqId != signInSeq.get()) return;
                 if (explicitButtonTap) {
                     launchAndroidAccountChooser();
                 } else {
@@ -428,7 +463,7 @@ public class MainActivity extends BridgeActivity {
                 credentialManager.clearCredentialStateAsync(
                         new ClearCredentialStateRequest(),
                         null,
-                        Executors.newSingleThreadExecutor(),
+                        ContextCompat.getMainExecutor(MainActivity.this),
                         new CredentialManagerCallback<Void, ClearCredentialException>() {
                             @Override
                             public void onResult(Void result) {

@@ -294,19 +294,42 @@
         return this.signInWithNativeAndroid(true);
       }
 
-      // 2. On Web with a configured Google OAuth Client ID: use Google Identity Services
+      // 2. On Web (https://playgogu.web.app): try Firebase Auth Google Sign-In popup FIRST
+      //    (Firebase Hosting origins are authorized automatically and return clean errors if closed)
+      const fbRes = await this.signInWithFirebaseWebGoogle();
+      if (fbRes.ok || fbRes.cancelled) return fbRes;
+
+      // 3. Fallback on Web with a configured Google OAuth Client ID: Google Identity Services with error_callback + timeout
       const clientId = this.data.clientId;
       if (clientId) {
         const ready = await this.loadGisScript();
         if (ready && window.google && window.google.accounts && window.google.accounts.oauth2) {
           return new Promise((resolve) => {
+            let settled = false;
+            const finish = (val) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              resolve(val);
+            };
+            const timer = setTimeout(() => {
+              finish({ ok: false, error: 'Google Sign-In window did not respond (check pop-up blocker or use email sign-in in the Google tab).' });
+            }, 25000);
             try {
               const tokenClient = window.google.accounts.oauth2.initTokenClient({
                 client_id: clientId,
                 scope: (root.GOGU_GOOGLE_CONFIG && root.GOGU_GOOGLE_CONFIG.scopes) || 'openid email profile',
+                error_callback: (err) => {
+                  const type = err && err.type ? String(err.type) : '';
+                  if (type === 'popup_closed') {
+                    finish({ ok: false, cancelled: true, error: 'Google Sign-In was cancelled.' });
+                  } else {
+                    finish({ ok: false, error: `Google Sign-In error (${type || 'blocked'}). Try allowing pop-ups or link your email in the Google tab.` });
+                  }
+                },
                 callback: async (resp) => {
                   if (!resp || resp.error || !resp.access_token) {
-                    return resolve({ ok: false, error: (resp && resp.error) || 'Google sign-in was cancelled.' });
+                    return finish({ ok: false, error: (resp && resp.error) || 'Google sign-in was cancelled.' });
                   }
                   try {
                     const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
@@ -321,28 +344,24 @@
                     this.data.picture = info.picture || null;
                     this.data.accessToken = resp.access_token;
                     await this.persist();
-                    resolve({ ok: true, status: this.getStatus() });
+                    finish({ ok: true, status: this.getStatus() });
                   } catch (err) {
-                    resolve({ ok: false, error: `Could not fetch Google profile: ${err.message}` });
+                    finish({ ok: false, error: `Could not fetch Google profile: ${err.message}` });
                   }
                 },
               });
               tokenClient.requestAccessToken({ prompt: 'select_account' });
             } catch (err) {
-              resolve({ ok: false, error: err.message });
+              finish({ ok: false, error: err.message });
             }
           });
         }
       }
 
-      // 3. On Web (https://playgogu.web.app): try Firebase Auth Google Sign-In popup
-      const fbRes = await this.signInWithFirebaseWebGoogle();
-      if (fbRes.ok || fbRes.cancelled) return fbRes;
-
       return {
         ok: false,
         needsClientId: true,
-        error: 'Enable Google Sign-In in Firebase Console (or enter your Google email in the Google tab for instant sign-in).',
+        error: fbRes.error || 'Enable Google Sign-In in Firebase Console (or enter your Google email in the Google tab for instant sign-in).',
       };
     }
 

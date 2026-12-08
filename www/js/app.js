@@ -3748,14 +3748,18 @@
     const gModal = document.getElementById('google-startup-modal');
     if (gModal) {
       gModal.classList.remove('hidden');
-      // Automatically invoke official Google One Tap / Credential Manager sheet if configured
-      GoogleAcct.tryAutoPromptGoogleSignIn().then(async (res) => {
-        if (res && res.ok && res.status) {
-          await applySignedInGoogleProfile(res.status);
-          showToast(`Signed in with Google as ${res.status.name}!`);
-          finishStartupGoogleGate();
-        }
-      }).catch(() => {});
+      // Avoid racing an unsolicited background native sign-in call against an immediate user button tap on Android.
+      // Only run silent Google One Tap on Web where it doesn't collide with native CredentialManager callbacks.
+      const hasNativeGoogle = Boolean(window.GoguNativeGoogleSignIn && typeof window.GoguNativeGoogleSignIn.signIn === 'function');
+      if (!hasNativeGoogle) {
+        GoogleAcct.tryAutoPromptGoogleSignIn().then(async (res) => {
+          if (res && res.ok && res.status) {
+            await applySignedInGoogleProfile(res.status);
+            showToast(`Signed in with Google as ${res.status.name}!`);
+            finishStartupGoogleGate();
+          }
+        }).catch(() => {});
+      }
     } else {
       finishStartupGoogleGate();
     }
@@ -3936,15 +3940,35 @@
     document.getElementById('btn-winner-menu').addEventListener('click', () => { document.getElementById('winner-modal').classList.add('hidden'); leaveCurrentMatch(); });
 
     // Google Account Controls & Official Startup Prompt
+    let googleSignInBusy = false;
     const triggerOfficialGoogleSignIn = async (fromStartupModal) => {
-      const res = await GoogleAcct.signInWithGoogleOAuth();
-      if (!res.ok) {
-        if (!res.cancelled) showToast(res.error);
-        return;
+      if (googleSignInBusy) return;
+      googleSignInBusy = true;
+      const startupBtn = document.getElementById('btn-startup-google-signin');
+      const oauthBtn = document.getElementById('btn-google-oauth');
+      const activeBtn = fromStartupModal ? startupBtn : oauthBtn;
+      const labelSpan = activeBtn ? activeBtn.querySelector('span') : null;
+      const origLabel = labelSpan ? labelSpan.textContent : (activeBtn ? activeBtn.textContent : '');
+      if (activeBtn) activeBtn.disabled = true;
+      if (labelSpan) labelSpan.textContent = 'Opening Google Sign-In...';
+      try {
+        const res = await GoogleAcct.signInWithGoogleOAuth();
+        if (!res.ok) {
+          if (res.cancelled) {
+            showToast('Google Sign-In cancelled — tap Sign in with Google again or use Google tab.');
+          } else {
+            showToast(res.error || 'Could not complete Google Sign-In. You can also sign in from the Google tab.');
+          }
+          return;
+        }
+        await applySignedInGoogleProfile(res.status);
+        showToast(`Signed in with Google as ${res.status.name}!`);
+        if (fromStartupModal) finishStartupGoogleGate();
+      } finally {
+        googleSignInBusy = false;
+        if (activeBtn) activeBtn.disabled = false;
+        if (labelSpan) labelSpan.textContent = origLabel;
       }
-      await applySignedInGoogleProfile(res.status);
-      showToast(`Signed in with Google as ${res.status.name}!`);
-      if (fromStartupModal) finishStartupGoogleGate();
     };
     document.getElementById('btn-google-oauth').addEventListener('click', () => triggerOfficialGoogleSignIn(false));
     document.getElementById('btn-startup-google-signin')?.addEventListener('click', () => triggerOfficialGoogleSignIn(true));
