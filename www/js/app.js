@@ -795,6 +795,7 @@
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewId);
     });
+    if (typeof syncMenuAcidJazz === 'function') syncMenuAcidJazz();
     document.querySelectorAll('.view').forEach((v) => {
       v.classList.toggle('active', v.id === `view-${viewId}`);
     });
@@ -1061,6 +1062,8 @@
     if (chkLobby) chkLobby.checked = allow;
     const chkShareMusic = document.getElementById('chk-share-my-music');
     if (chkShareMusic) chkShareMusic.checked = Boolean(state.prefs.shareMyMusic);
+    const chkAcidJazz = document.getElementById('chk-menu-acid-jazz');
+    if (chkAcidJazz) chkAcidJazz.checked = state.prefs.menuMusicEnabled !== false;
 
     const volPct = Math.round((state.prefs.musicVolume ?? 0.45) * 100);
     const volSlider = document.getElementById('music-volume-slider');
@@ -1073,6 +1076,12 @@
       audio.volume = state.prefs.musicMuted ? 0 : (state.prefs.musicVolume ?? 0.45);
       audio.muted = Boolean(state.prefs.musicMuted);
     }
+    if (window.GoguAcidJazz) {
+      window.GoguAcidJazz.setVolume(state.prefs.musicVolume ?? 0.45);
+      window.GoguAcidJazz.setMuted(Boolean(state.prefs.musicMuted));
+      window.GoguAcidJazz.setEnabled(state.prefs.menuMusicEnabled !== false);
+    }
+    if (typeof syncMenuAcidJazz === 'function') syncMenuAcidJazz();
     const muteBtn = document.getElementById('btn-music-mute');
     if (muteBtn) muteBtn.textContent = state.prefs.musicMuted ? 'Unmute' : 'Mute';
 
@@ -1462,9 +1471,57 @@
     showToast('Removed music track.');
   }
 
+  function isSpotifyPlayingVisible() {
+    const dock = document.getElementById('spotify-mini-dock');
+    return Boolean(dock && !dock.classList.contains('hidden'));
+  }
+
+  function syncMenuAcidJazz() {
+    const jazz = window.GoguAcidJazz;
+    if (!jazz) return;
+    const menuOn = state.prefs.menuMusicEnabled !== false;
+    const muted = Boolean(state.prefs.musicMuted);
+    jazz.setVolume(state.prefs.musicVolume ?? 0.45);
+    jazz.setMuted(muted);
+    jazz.setEnabled(menuOn);
+    const shouldPlay = (
+      state.userAudioUnlocked === true
+      && state.currentView !== 'table'
+      && menuOn
+      && !muted
+      && !state.currentAudioSource
+      && !state.isMusicPlaying
+      && !isSpotifyPlayingVisible()
+    );
+    if (shouldPlay) {
+      jazz.start();
+    } else if (jazz.isPlaying) {
+      jazz.stop();
+    }
+    updateMusicPlayerUi();
+  }
+
+  function switchToAcidJazzMenuMusic() {
+    const audio = document.getElementById('gogu-music-audio');
+    if (audio) { audio.pause(); audio.currentTime = 0; audio.src = ''; }
+    state.currentAudioSource = null;
+    state.isMusicPlaying = false;
+    state.userAudioUnlocked = true;
+    saveUserPrefs({ menuMusicEnabled: true, musicMuted: false });
+    if (window.GoguAcidJazz) {
+      window.GoguAcidJazz.setEnabled(true);
+      window.GoguAcidJazz.setMuted(false);
+      window.GoguAcidJazz.setVolume(state.prefs.musicVolume ?? 0.45);
+      window.GoguAcidJazz.start();
+    }
+    updateMusicPlayerUi();
+    showToast('🎷 Switched to Gogu Acid Jazz Menu Music!');
+  }
+
   function setAudioSource(source, autoplay) {
     const audio = document.getElementById('gogu-music-audio');
     if (!audio) return;
+    if (source && window.GoguAcidJazz) window.GoguAcidJazz.stop();
     state.currentAudioSource = source;
     audio.src = source ? source.dataUrl : '';
     audio.volume = state.prefs.musicMuted ? 0 : (state.prefs.musicVolume ?? 0.45);
@@ -1479,9 +1536,29 @@
   }
 
   function togglePlayPauseMusic() {
+    state.userAudioUnlocked = true;
     const audio = document.getElementById('gogu-music-audio');
-    if (!audio || !state.currentAudioSource) return showToast('Upload a music track in Music first!');
+    if (!state.currentAudioSource) {
+      const jazz = window.GoguAcidJazz;
+      if (!jazz) return showToast('Upload a music track in Music first!');
+      if (jazz.isPlaying) {
+        jazz.stop();
+        saveUserPrefs({ menuMusicEnabled: false });
+        showToast('Acid Jazz Menu Music turned OFF.');
+      } else {
+        saveUserPrefs({ menuMusicEnabled: true, musicMuted: false });
+        jazz.setEnabled(true);
+        jazz.setMuted(false);
+        jazz.setVolume(state.prefs.musicVolume ?? 0.45);
+        jazz.start();
+        showToast('🎷 Playing Gogu Acid Jazz Menu Music!');
+      }
+      updateMusicPlayerUi();
+      return;
+    }
+    if (!audio) return;
     if (audio.paused) {
+      if (window.GoguAcidJazz) window.GoguAcidJazz.stop();
       audio.play().then(() => { state.isMusicPlaying = true; updateMusicPlayerUi(); }).catch(() => showToast('Tap Play again to start audio.'));
     } else {
       audio.pause();
@@ -1503,9 +1580,19 @@
     const topBtn = document.getElementById('btn-topbar-music');
     const chip = document.getElementById('now-playing-chip');
     const src = state.currentAudioSource;
-    if (titleEl) titleEl.textContent = src ? `${src.name} (${src.isPeer ? `Shared by ${src.ownerName}` : 'Your Track'})` : 'No track selected';
-    if (playBtn) { playBtn.disabled = !src; playBtn.textContent = state.isMusicPlaying ? 'Pause' : 'Play'; }
-    if (topBtn) topBtn.textContent = state.isMusicPlaying ? '⏸' : '♫';
+    const jazzOn = Boolean(window.GoguAcidJazz && window.GoguAcidJazz.isPlaying);
+    const anyPlaying = state.isMusicPlaying || jazzOn;
+    if (titleEl) {
+      if (src) {
+        titleEl.textContent = `${src.name} (${src.isPeer ? `Shared by ${src.ownerName}` : 'Your Track'})`;
+      } else if (jazzOn) {
+        titleEl.textContent = '🎷 Gogu Acid Jazz Lounge (Menu Theme)';
+      } else {
+        titleEl.textContent = state.prefs.menuMusicEnabled !== false ? '🎷 Gogu Acid Jazz (Ready — tap Play)' : 'Music Off';
+      }
+    }
+    if (playBtn) { playBtn.disabled = false; playBtn.textContent = anyPlaying ? 'Pause' : 'Play'; }
+    if (topBtn) topBtn.textContent = anyPlaying ? '⏸' : '♫';
     if (chip) {
       chip.classList.toggle('hidden', !src);
       if (src) chip.textContent = `♫ ${src.name}${src.isPeer ? ` (${src.ownerName})` : ''}${state.isMusicPlaying ? '' : ' • Paused'}`;
@@ -4072,6 +4159,19 @@
 
     document.getElementById('input-music-upload').addEventListener('change', async (e) => { const f = e.target.files && e.target.files[0]; if (f) await uploadCustomMusicFile(f); e.target.value = ''; });
     document.getElementById('btn-music-play-pause').addEventListener('click', togglePlayPauseMusic);
+    document.getElementById('btn-play-acid-jazz')?.addEventListener('click', switchToAcidJazzMenuMusic);
+    document.getElementById('chk-menu-acid-jazz')?.addEventListener('change', (e) => {
+      state.userAudioUnlocked = true;
+      saveUserPrefs({ menuMusicEnabled: e.target.checked });
+      showToast(e.target.checked ? '🎷 Acid Jazz Main Menu Music ON!' : 'Acid Jazz Main Menu Music OFF.');
+    });
+    const unlockMenuAudioOnce = () => {
+      if (state.userAudioUnlocked) return;
+      state.userAudioUnlocked = true;
+      syncMenuAcidJazz();
+    };
+    window.addEventListener('pointerdown', unlockMenuAudioOnce, { once: true });
+    window.addEventListener('keydown', unlockMenuAudioOnce, { once: true });
     document.getElementById('btn-topbar-music').addEventListener('click', togglePlayPauseMusic);
     document.getElementById('now-playing-chip')?.addEventListener('click', togglePlayPauseMusic);
     document.getElementById('btn-music-mute').addEventListener('click', () => saveUserPrefs({ musicMuted: !state.prefs.musicMuted }));

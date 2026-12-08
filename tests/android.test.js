@@ -117,6 +117,7 @@ test('mobile preview server serves all Android web assets cleanly (HTTP 200)', a
       '/js/androidStorage.js',
       '/js/googleAccount.js',
       '/js/sfx.js',
+      '/js/acidJazzMenu.js',
       '/js/musicAndProfile.js',
       '/js/themeStudio.js',
       '/js/effectsMenu.js',

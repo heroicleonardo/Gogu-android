@@ -928,7 +928,8 @@
                 <strong id="music-now-title">No track selected</strong>
               </div>
               <div class="btn-row">
-                <button id="btn-music-play-pause" class="btn btn-sm btn-primary" disabled>Play</button>
+                <button id="btn-music-play-pause" class="btn btn-sm btn-primary">Play</button>
+                <button id="btn-play-acid-jazz" class="btn btn-sm btn-accent" title="Switch to built-in Acid Jazz Menu Theme">🎷 Acid Jazz</button>
                 <button id="btn-music-mute" class="btn btn-sm btn-secondary">Mute</button>
               </div>
             </div>
@@ -936,6 +937,10 @@
               <label for="music-volume-slider">Music Volume: <span id="music-volume-val">45%</span></label>
               <input id="music-volume-slider" type="range" min="0" max="100" value="45" />
             </div>
+            <label class="checkbox-row" style="margin-bottom:6px;">
+              <input type="checkbox" id="chk-menu-acid-jazz" checked />
+              <span>Play built-in Acid Jazz music on Main Menu (auto-switches when you play your own music)</span>
+            </label>
             <label class="checkbox-row" style="margin-bottom:0;">
               <input type="checkbox" id="chk-share-my-music" checked />
               <span>Share my active music track in multiplayer matches</span>
@@ -1292,6 +1297,7 @@
   <script src="js/androidStorage.js"></script>
   <script src="js/googleAccount.js"></script>
   <script src="js/sfx.js"></script>
+  <script src="js/acidJazzMenu.js"></script>
   <script src="js/musicAndProfile.js"></script>
   <script src="js/spotifyMusic.js"></script>
   <script src="js/themeStudio.js"></script>

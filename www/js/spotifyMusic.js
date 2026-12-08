@@ -584,6 +584,7 @@
         return;
       }
 
+      if (window.GoguAcidJazz) window.GoguAcidJazz.stop();
       dock.classList.remove('hidden');
       dock.classList.toggle('collapsed', this.dockCollapsed);
       if (titleEl) {
