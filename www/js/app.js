@@ -1484,16 +1484,25 @@
     jazz.setVolume(state.prefs.musicVolume ?? 0.45);
     jazz.setMuted(muted);
     jazz.setEnabled(menuOn);
+    const hasLobbyMatchPlaylist = (
+      state.currentView === 'table'
+      && Array.isArray(state.activeMatchPlaylist)
+      && state.activeMatchPlaylist.length > 0
+    );
+    const hasCustomMusic = Boolean(
+      state.currentAudioSource
+      || state.isMusicPlaying
+      || isSpotifyPlayingVisible()
+      || hasLobbyMatchPlaylist
+    );
     const shouldPlay = (
       state.userAudioUnlocked === true
-      && state.currentView !== 'table'
       && menuOn
       && !muted
-      && !state.currentAudioSource
-      && !state.isMusicPlaying
-      && !isSpotifyPlayingVisible()
+      && !hasCustomMusic
     );
     if (shouldPlay) {
+      jazz.setMode(state.currentView === 'table' ? 'table' : 'menu');
       jazz.start();
     } else if (jazz.isPlaying) {
       jazz.stop();
@@ -1586,7 +1595,7 @@
       if (src) {
         titleEl.textContent = `${src.name} (${src.isPeer ? `Shared by ${src.ownerName}` : 'Your Track'})`;
       } else if (jazzOn) {
-        titleEl.textContent = '🎷 Gogu Acid Jazz Lounge (Menu Theme)';
+        titleEl.textContent = window.GoguAcidJazz.getModeLabel ? window.GoguAcidJazz.getModeLabel() : '🎷 Gogu Acid Jazz Lounge';
       } else {
         titleEl.textContent = state.prefs.menuMusicEnabled !== false ? '🎷 Gogu Acid Jazz (Ready — tap Play)' : 'Music Off';
       }
@@ -1594,8 +1603,13 @@
     if (playBtn) { playBtn.disabled = false; playBtn.textContent = anyPlaying ? 'Pause' : 'Play'; }
     if (topBtn) topBtn.textContent = anyPlaying ? '⏸' : '♫';
     if (chip) {
-      chip.classList.toggle('hidden', !src);
-      if (src) chip.textContent = `♫ ${src.name}${src.isPeer ? ` (${src.ownerName})` : ''}${state.isMusicPlaying ? '' : ' • Paused'}`;
+      const showJazzChip = !src && jazzOn;
+      chip.classList.toggle('hidden', !src && !showJazzChip);
+      if (src) {
+        chip.textContent = `♫ ${src.name}${src.isPeer ? ` (${src.ownerName})` : ''}${state.isMusicPlaying ? '' : ' • Paused'}`;
+      } else if (showJazzChip) {
+        chip.textContent = window.GoguAcidJazz.mode === 'table' ? '🎷 Tabletop Jazz' : '🎷 Acid Jazz';
+      }
     }
     renderMyMusicList();
   }

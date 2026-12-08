@@ -1,11 +1,11 @@
 (function (root) {
   // =========================================================================
-  // GOGU ACID JAZZ MENU SYNTHESIZER (CLI games)
-  // 104 BPM swung nocturnal lounge groove in D Dorian:
-  //   • Warm Fender Rhodes electric piano (Dm9 → G13 → Bbmaj9 → A7alt)
-  //   • Syncopated acid-jazz funk bassline
-  //   • Swung 16th-note brushed snare, warm kick & crisp hi-hats
-  //   • Mellow muted-brass / lounge synth lead fills with stereo delay
+  // GOGU DUAL-MODE JAZZ SYNTHESIZER (CLI games)
+  //   • 'menu'  — Acid Jazz Lounge (104 BPM, D Dorian): warm Rhodes 9th/13th chords,
+  //               nocturnal funk bass, brushed snare & muted-brass fills.
+  //   • 'table' — Tabletop Jazz Groove (114 BPM, F Minor / Eb Major): crisp swung
+  //               jazz ride cymbal, walking jazz-funk bass, bright Rhodes stabs
+  //               & playful vibraphone licks for the Play Area!
   // 100% Web Audio API — zero external assets, instant load, smooth fade in/out!
   // =========================================================================
 
@@ -13,30 +13,48 @@
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  // 8-bar Acid Jazz progression in D Dorian (MIDI note voicings)
-  const CHORD_BARS = [
-    { name: 'Dm9',    bass: 38, notes: [53, 57, 60, 64, 67] }, // D2 | F3 A3 C4 E4 G4
-    { name: 'G13',    bass: 43, notes: [53, 57, 59, 64, 67] }, // G2 | F3 A3 B3 E4 G4
-    { name: 'Bbmaj9', bass: 46, notes: [53, 57, 60, 62, 65] }, // Bb2| F3 A3 C4 D4 F4
-    { name: 'A7#9',   bass: 45, notes: [55, 61, 64, 67, 72] }, // A2 | G3 C#4 E4 G4 C5
-    { name: 'Dm9',    bass: 38, notes: [53, 57, 60, 64, 69] }, // D2 | F3 A3 C4 E4 A4
-    { name: 'Gm9',    bass: 43, notes: [53, 58, 62, 65, 69] }, // G2 | F3 Bb3 D4 F4 A4
-    { name: 'C13',    bass: 48, notes: [55, 58, 62, 64, 69] }, // C3 | G3 Bb3 D4 E4 A4
-    { name: 'Em7b5',  bass: 40, notes: [55, 58, 62, 64, 67] }, // E2 | G3 Bb3 D4 E4 G4
+  // MODE 1: Main Menu — Acid Jazz Lounge (D Dorian, 104 BPM)
+  const MENU_CHORDS = [
+    { name: 'Dm9',    bass: 38, notes: [53, 57, 60, 64, 67] },
+    { name: 'G13',    bass: 43, notes: [53, 57, 59, 64, 67] },
+    { name: 'Bbmaj9', bass: 46, notes: [53, 57, 60, 62, 65] },
+    { name: 'A7#9',   bass: 45, notes: [55, 61, 64, 67, 72] },
+    { name: 'Dm9',    bass: 38, notes: [53, 57, 60, 64, 69] },
+    { name: 'Gm9',    bass: 43, notes: [53, 58, 62, 65, 69] },
+    { name: 'C13',    bass: 48, notes: [55, 58, 62, 64, 69] },
+    { name: 'Em7b5',  bass: 40, notes: [55, 58, 62, 64, 67] },
   ];
-
-  // Syncopated 16-step funk bass pattern (semitone offsets from bar root, null = rest)
-  const BASS_PATTERNS = [
+  const MENU_BASS_PATTERNS = [
     [0, null, null, 0,  null, 7, null, 10,  12, null, 7, null,  5, null, 3, null],
     [0, null, 0, null,  null, 5, 7, null,   10, null, 7, 5,     3, null, 2, null],
   ];
-
-  // Tasteful muted-brass / Rhodes top melody fills (MIDI notes on sparse steps, D Dorian)
-  const LEAD_PHRASES = [
+  const MENU_LEAD_PHRASES = [
     { 2: 74, 5: 77, 8: 76, 11: 72, 14: 74 },
     { 3: 79, 6: 77, 9: 74, 12: 72, 15: 69 },
     { 0: 74, 4: 76, 7: 77, 10: 81, 13: 79 },
     { 2: 76, 5: 74, 8: 72, 10: 69, 13: 72 },
+  ];
+
+  // MODE 2: Play Area — Tabletop Jazz Groove (F Minor / Eb Major, 114 BPM)
+  const TABLE_CHORDS = [
+    { name: 'Fm9',    bass: 41, notes: [56, 60, 63, 67, 70] }, // F2 | Ab3 C4 Eb4 G4 Bb4
+    { name: 'Bb13',   bass: 46, notes: [56, 60, 62, 67, 70] }, // Bb2| Ab3 C4 D4 G4 Bb4
+    { name: 'Ebmaj9', bass: 39, notes: [55, 58, 62, 65, 67] }, // Eb2| G3 Bb3 D4 F4 G4
+    { name: 'Abmaj9', bass: 44, notes: [55, 60, 63, 67, 70] }, // Ab2| G3 C4 Eb4 G4 Bb4
+    { name: 'Dm7b5',  bass: 38, notes: [56, 60, 62, 65, 69] }, // D2 | Ab3 C4 D4 F4 A4
+    { name: 'G7alt',  bass: 43, notes: [56, 59, 63, 65, 70] }, // G2 | Ab3 B3 Eb4 F4 Bb4
+    { name: 'Cm9',    bass: 48, notes: [55, 58, 62, 63, 67] }, // C3 | G3 Bb3 D4 Eb4 G4
+    { name: 'C7#9',   bass: 48, notes: [58, 64, 67, 70, 75] }, // C3 | Bb3 E4 G4 Bb4 Eb5
+  ];
+  const TABLE_WALKING_BASS = [
+    [0, null, 3, null,  5, null, 7, null,   10, null, 7, null,  5, null, 3, 2],
+    [0, null, null, 7,  5, null, 3, null,   7, null, 10, null,  12, null, 10, 7],
+  ];
+  const TABLE_VIBE_LICKS = [
+    { 0: 77, 3: 80, 6: 82, 8: 84, 11: 82, 14: 79 },
+    { 2: 75, 4: 77, 7: 80, 10: 79, 13: 75 },
+    { 0: 82, 2: 80, 5: 77, 8: 79, 12: 75, 14: 77 },
+    { 1: 79, 4: 82, 6: 84, 9: 87, 12: 84, 15: 82 },
   ];
 
   class AcidJazzMenuPlayer {
@@ -49,11 +67,35 @@
       this.enabled = true;
       this.muted = false;
       this.volume = 0.45;
+      this.mode = 'menu'; // 'menu' | 'table'
       this.bpm = 104;
       this.timerId = null;
       this.nextStepTime = 0;
       this.stepIndex = 0; // 0..127 (8 bars x 16 steps)
       this.onStateChange = null;
+    }
+
+    getModeLabel() {
+      return this.mode === 'table'
+        ? '🎷 Tabletop Jazz Groove (Play Area)'
+        : '🎷 Gogu Acid Jazz Lounge (Menu Theme)';
+    }
+
+    setMode(nextMode) {
+      const clean = nextMode === 'table' ? 'table' : 'menu';
+      if (this.mode === clean) return;
+      this.mode = clean;
+      this.bpm = clean === 'table' ? 114 : 104;
+      this.stepIndex = 0;
+      if (this.delayNode && this.ctx) {
+        try {
+          this.delayNode.delayTime.setValueAtTime((60 / this.bpm) * 0.75, this.ctx.currentTime);
+        } catch (_) {}
+      }
+      if (this.isPlaying && this.ctx) {
+        // Brief silky cross-dip when transitioning between Menu & Play Table jazz
+        this.syncGain(0.18);
+      }
     }
 
     ensureContext() {
@@ -63,7 +105,6 @@
       try {
         this.ctx = new AudioCtx();
 
-        // Warm lounge master bus: Gain -> Compressor -> Destination
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = 0.0001;
 
@@ -74,14 +115,13 @@
         comp.attack.value = 0.01;
         comp.release.value = 0.18;
 
-        // Subtle dotted-8th stereo-ish lounge echo send
         this.delayNode = this.ctx.createDelay(1.0);
         this.delayNode.delayTime.value = (60 / this.bpm) * 0.75;
         const delayFilter = this.ctx.createBiquadFilter();
         delayFilter.type = 'lowpass';
-        delayFilter.frequency.value = 2100;
+        delayFilter.frequency.value = 2200;
         const delayFeedback = this.ctx.createGain();
-        delayFeedback.gain.value = 0.28;
+        delayFeedback.gain.value = 0.26;
         const delayWet = this.ctx.createGain();
         delayWet.gain.value = 0.22;
 
@@ -94,7 +134,6 @@
         this.masterGain.connect(comp);
         comp.connect(this.ctx.destination);
 
-        // Pre-bake 0.5s white noise buffer for brushed snare & crisp swung hi-hats
         const len = Math.floor(this.ctx.sampleRate * 0.5);
         this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuffer.getChannelData(0);
@@ -109,7 +148,9 @@
 
     getTargetGain() {
       if (!this.isPlaying || this.muted || !this.enabled) return 0.0001;
-      return Math.max(0.0001, Math.min(0.85, (this.volume ?? 0.45) * 0.72));
+      // Keep Play Area jazz slightly tucked (-12%) so card SFX stay punchy
+      const modeScale = this.mode === 'table' ? 0.62 : 0.72;
+      return Math.max(0.0001, Math.min(0.85, (this.volume ?? 0.45) * modeScale));
     }
 
     syncGain(fadeSec = 0.12) {
@@ -142,7 +183,8 @@
       }
     }
 
-    start() {
+    start(modeOverride) {
+      if (modeOverride) this.setMode(modeOverride);
       if (!this.enabled) return false;
       if (!this.ensureContext()) return false;
       if (this.ctx.state === 'suspended') {
@@ -187,47 +229,44 @@
       const sixteenth = (60 / this.bpm) / 4;
       while (this.nextStepTime < this.ctx.currentTime + lookahead) {
         const stepInBar = this.stepIndex % 16;
-        const barIndex = Math.floor(this.stepIndex / 16) % CHORD_BARS.length;
-        // Real jazz 16th swing on odd steps
-        const swingOffset = (stepInBar % 2 === 1) ? sixteenth * 0.18 : 0;
+        const barIndex = Math.floor(this.stepIndex / 16) % 8;
+        const swingRatio = this.mode === 'table' ? 0.22 : 0.18;
+        const swingOffset = (stepInBar % 2 === 1) ? sixteenth * swingRatio : 0;
         const playTime = this.nextStepTime + swingOffset;
 
-        this.scheduleStep(barIndex, stepInBar, playTime, sixteenth);
+        if (this.mode === 'table') {
+          this.scheduleTableStep(barIndex, stepInBar, playTime, sixteenth);
+        } else {
+          this.scheduleMenuStep(barIndex, stepInBar, playTime, sixteenth);
+        }
         this.nextStepTime += sixteenth;
-        this.stepIndex = (this.stepIndex + 1) % (CHORD_BARS.length * 16);
+        this.stepIndex = (this.stepIndex + 1) % 128;
       }
     }
 
-    scheduleStep(barIndex, step, t, sixteenth) {
-      const chord = CHORD_BARS[barIndex];
+    scheduleMenuStep(barIndex, step, t, sixteenth) {
+      const chord = MENU_CHORDS[barIndex];
 
-      // 1. Kick drum (classic acid-jazz pocket: beat 1, & of 2, 3-e, syncopated 4)
       if (step === 0 || step === 7 || step === 10 || (barIndex % 2 === 1 && step === 14)) {
         this.triggerKick(t, step === 0 ? 0.52 : 0.36);
       }
-
-      // 2. Brushed snare on 2 & 4 + jazzy ghost notes
       if (step === 4 || step === 12) {
         this.triggerSnare(t, 0.28, false);
       } else if (step === 9 || step === 15) {
         this.triggerSnare(t, 0.085, true);
       }
-
-      // 3. Swung hi-hat groove (open hat on step 14 every other bar)
       if (step === 14 && barIndex % 2 === 0) {
         this.triggerHat(t, 0.14, true);
       } else if (step % 2 === 0 || step === 3 || step === 11) {
         this.triggerHat(t, step % 4 === 0 ? 0.095 : 0.055, false);
       }
 
-      // 4. Syncopated Acid-Jazz Funk Bassline
-      const bassPat = BASS_PATTERNS[barIndex % BASS_PATTERNS.length];
+      const bassPat = MENU_BASS_PATTERNS[barIndex % MENU_BASS_PATTERNS.length];
       const bassOff = bassPat[step];
       if (bassOff !== null && bassOff !== undefined) {
         this.triggerBass(t, midiToFreq(chord.bass + bassOff), sixteenth * 1.75);
       }
 
-      // 5. Lush Rhodes Electric Piano comping (beat 1, syncopated & of 2, & of 4)
       if (step === 0) {
         this.triggerRhodesChord(t, chord.notes, sixteenth * 5.5, 0.17);
       } else if (step === 6) {
@@ -236,13 +275,55 @@
         this.triggerRhodesChord(t, chord.notes.slice(0, 4), sixteenth * 2.4, 0.11);
       }
 
-      // 6. Mellow Muted-Brass / Lounge Synth Fills on alternating bars
       if (barIndex % 2 === 1) {
-        const phrase = LEAD_PHRASES[Math.floor(barIndex / 2) % LEAD_PHRASES.length];
+        const phrase = MENU_LEAD_PHRASES[Math.floor(barIndex / 2) % MENU_LEAD_PHRASES.length];
         const note = phrase[step];
         if (note) {
           this.triggerLead(t, midiToFreq(note), sixteenth * 2.4);
         }
+      }
+    }
+
+    scheduleTableStep(barIndex, step, t, sixteenth) {
+      const chord = TABLE_CHORDS[barIndex];
+
+      // Upbeat jazz-funk pocket kick + crisp rimshot snare
+      if (step === 0 || step === 6 || step === 10 || (barIndex % 2 === 1 && step === 15)) {
+        this.triggerKick(t, step === 0 ? 0.46 : 0.3);
+      }
+      if (step === 4 || step === 12) {
+        this.triggerSnare(t, 0.24, false);
+      } else if (step === 7 || step === 14) {
+        this.triggerSnare(t, 0.075, true);
+      }
+
+      // Classic swung jazz Ride Cymbal (ding, ding-a, ding, ding-a!)
+      if (step === 0 || step === 4 || step === 7 || step === 8 || step === 12 || step === 15) {
+        this.triggerRide(t, (step === 0 || step === 8) ? 0.11 : 0.07);
+      }
+      if (step === 4 || step === 12) {
+        this.triggerHat(t, 0.06, false);
+      }
+
+      // Walking jazz-funk bassline
+      const bassPat = TABLE_WALKING_BASS[barIndex % TABLE_WALKING_BASS.length];
+      const bassOff = bassPat[step];
+      if (bassOff !== null && bassOff !== undefined) {
+        this.triggerBass(t, midiToFreq(chord.bass + bassOff), sixteenth * 1.65);
+      }
+
+      // Crisp syncopated jazz comping stabs
+      if (step === 0 || step === 6) {
+        this.triggerRhodesChord(t, chord.notes, sixteenth * 3.4, 0.14);
+      } else if (step === 10 || (barIndex % 2 === 1 && step === 14)) {
+        this.triggerRhodesChord(t, chord.notes.slice(1), sixteenth * 2.1, 0.11);
+      }
+
+      // Playful metallic-warm Vibraphone jazz licks on every bar (alternating phrases)
+      const lick = TABLE_VIBE_LICKS[barIndex % TABLE_VIBE_LICKS.length];
+      const vibeNote = lick[step];
+      if (vibeNote) {
+        this.triggerVibraphone(t, midiToFreq(vibeNote), sixteenth * 3.2);
       }
     }
 
@@ -312,6 +393,24 @@
       src.stop(t + dur + 0.02);
     }
 
+    triggerRide(t, gainAmt) {
+      const ctx = this.ctx;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 5400;
+      bp.Q.value = 2.6;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gainAmt, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(t);
+      src.stop(t + 0.2);
+    }
+
     triggerBass(t, freq, dur) {
       const ctx = this.ctx;
       const osc1 = ctx.createOscillator();
@@ -367,7 +466,6 @@
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, t + strum);
 
-        // Rhodes tine bell overtone
         const tine = ctx.createOscillator();
         const tineGain = ctx.createGain();
         tine.type = 'triangle';
@@ -383,6 +481,32 @@
         osc.stop(t + dur + 0.05);
         tine.stop(t + strum + 0.16);
       }
+    }
+
+    triggerVibraphone(t, freq, dur) {
+      const ctx = this.ctx;
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const g = ctx.createGain();
+      const og = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 4, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      og.gain.setValueAtTime(0.028, t);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      osc.connect(g);
+      overtone.connect(og);
+      og.connect(g);
+      g.connect(this.masterGain);
+      if (this.delayNode) g.connect(this.delayNode);
+      osc.start(t);
+      overtone.start(t);
+      osc.stop(t + dur + 0.04);
+      overtone.stop(t + 0.11);
     }
 
     triggerLead(t, freq, dur) {
