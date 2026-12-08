@@ -22,3 +22,5 @@
 -keep class com.getcapacitor.** { *; }
 -keep class org.apache.cordova.** { *; }
 -keep class com.cligames.gogu.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class androidx.credentials.** { *; }

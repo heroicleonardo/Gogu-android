@@ -41,10 +41,14 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.analytics.FirebaseAnalytics;
+import com.google.firebase.auth.AdditionalUserInfo;
 import com.google.firebase.auth.AuthCredential;
+import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
+import com.google.firebase.auth.OAuthProvider;
+import com.google.firebase.auth.UserInfo;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.google.android.gms.tasks.Tasks;
 
@@ -55,6 +59,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -128,8 +134,11 @@ public class MainActivity extends BridgeActivity {
                                         }
                                     } catch (Exception ignored) {}
 
+                                    if (photoUrl == null || photoUrl.trim().isEmpty()) {
+                                        photoUrl = getFirebaseUserPhotoUrl(cleanEmail);
+                                    }
                                     String upgradedPhotoUrl = upgradeGooglePhotoUrl(photoUrl);
-                                    String photoDataUrl = downloadPhotoAsDataUrl(upgradedPhotoUrl);
+                                    String photoDataUrl = downloadBestGooglePhotoDataUrl(photoUrl);
 
                                     JSONObject payload = new JSONObject();
                                     payload.put("ok", true);
@@ -141,9 +150,11 @@ public class MainActivity extends BridgeActivity {
                                         payload.put("picture", photoDataUrl);
                                     } else if (upgradedPhotoUrl != null) {
                                         payload.put("picture", upgradedPhotoUrl);
+                                    } else if (photoUrl != null) {
+                                        payload.put("picture", photoUrl);
                                     }
-                                    if (upgradedPhotoUrl != null) {
-                                        payload.put("pictureUrl", upgradedPhotoUrl);
+                                    if (upgradedPhotoUrl != null || photoUrl != null) {
+                                        payload.put("pictureUrl", upgradedPhotoUrl != null ? upgradedPhotoUrl : photoUrl);
                                     }
                                     dispatchGoogleSignInResult(payload);
                                 } catch (Exception e) {
@@ -250,6 +261,30 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private String getFirebaseUserPhotoUrl(String matchEmail) {
+        try {
+            FirebaseUser fbUser = FirebaseAuth.getInstance().getCurrentUser();
+            if (fbUser == null) return null;
+            if (matchEmail != null && !matchEmail.isEmpty() && fbUser.getEmail() != null
+                    && !fbUser.getEmail().equalsIgnoreCase(matchEmail)) {
+                return null;
+            }
+            if (fbUser.getPhotoUrl() != null) {
+                String u = fbUser.getPhotoUrl().toString();
+                if (u != null && !u.trim().isEmpty()) return u.trim();
+            }
+            if (fbUser.getProviderData() != null) {
+                for (UserInfo info : fbUser.getProviderData()) {
+                    if (info != null && info.getPhotoUrl() != null) {
+                        String u = info.getPhotoUrl().toString();
+                        if (u != null && !u.trim().isEmpty()) return u.trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
     private String upgradeGooglePhotoUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return null;
         String clean = rawUrl.trim();
@@ -267,41 +302,72 @@ public class MainActivity extends BridgeActivity {
         return clean;
     }
 
+    private String downloadBestGooglePhotoDataUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return null;
+        String upgraded = upgradeGooglePhotoUrl(rawUrl);
+        if (upgraded != null) {
+            String dataUrl = downloadPhotoAsDataUrl(upgraded);
+            if (dataUrl != null) return dataUrl;
+        }
+        String exact = rawUrl.trim();
+        if (exact.startsWith("http://")) exact = "https://" + exact.substring(7);
+        if (!exact.equals(upgraded)) {
+            return downloadPhotoAsDataUrl(exact);
+        }
+        return null;
+    }
+
     private String downloadPhotoAsDataUrl(String photoUrl) {
         if (photoUrl == null || !photoUrl.startsWith("https://")) return null;
         HttpURLConnection conn = null;
         InputStream in = null;
         try {
-            URL url = new URL(photoUrl);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(7000);
-            conn.setReadTimeout(7000);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Gogu/1.1");
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) return null;
-            in = conn.getInputStream();
-            Bitmap raw = BitmapFactory.decodeStream(in);
-            if (raw == null) return null;
+            String currentUrl = photoUrl;
+            for (int hop = 0; hop < 4; hop++) {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36");
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (loc == null || loc.trim().isEmpty()) return null;
+                    currentUrl = loc.trim();
+                    if (currentUrl.startsWith("http://")) currentUrl = "https://" + currentUrl.substring(7);
+                    continue;
+                }
+                if (code < 200 || code >= 300) return null;
+                in = conn.getInputStream();
+                Bitmap raw = BitmapFactory.decodeStream(in);
+                if (raw == null) return null;
 
-            int w = raw.getWidth();
-            int h = raw.getHeight();
-            int side = Math.min(w, h);
-            int x = Math.max(0, (w - side) / 2);
-            int y = Math.max(0, (h - side) / 2);
-            Bitmap square = Bitmap.createBitmap(raw, x, y, side, side);
-            Bitmap scaled = (side != 192) ? Bitmap.createScaledBitmap(square, 192, 192, true) : square;
+                int w = raw.getWidth();
+                int h = raw.getHeight();
+                int side = Math.min(w, h);
+                int x = Math.max(0, (w - side) / 2);
+                int y = Math.max(0, (h - side) / 2);
+                Bitmap square = Bitmap.createBitmap(raw, x, y, side, side);
+                Bitmap scaled = (side != 192) ? Bitmap.createScaledBitmap(square, 192, 192, true) : square;
 
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            scaled.compress(Bitmap.CompressFormat.JPEG, 88, baos);
-            byte[] bytes = baos.toByteArray();
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                scaled.compress(Bitmap.CompressFormat.JPEG, 88, baos);
+                byte[] bytes = baos.toByteArray();
 
-            if (scaled != square) scaled.recycle();
-            if (square != raw) square.recycle();
-            raw.recycle();
+                if (scaled != square) scaled.recycle();
+                if (square != raw) square.recycle();
+                raw.recycle();
 
-            if (bytes.length == 0) return null;
-            return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
+                if (bytes.length == 0) return null;
+                return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
+            }
+            return null;
         } catch (Exception e) {
             FirebaseCrashlytics.getInstance().log("Google photo download failed: " + e.getMessage());
             return null;
@@ -309,6 +375,89 @@ public class MainActivity extends BridgeActivity {
             try { if (in != null) in.close(); } catch (Exception ignored) {}
             if (conn != null) conn.disconnect();
         }
+    }
+
+    private void launchFirebaseGoogleOAuthSignIn(boolean fallbackToAccountPickerOnFail) {
+        runOnUiThread(() -> {
+            try {
+                OAuthProvider.Builder providerBuilder = OAuthProvider.newBuilder("google.com");
+                providerBuilder.setScopes(Arrays.asList("email", "profile"));
+                providerBuilder.addCustomParameter("prompt", "select_account");
+                FirebaseAuth.getInstance()
+                        .startActivityForSignInWithProvider(MainActivity.this, providerBuilder.build())
+                        .addOnSuccessListener(credExecutor, (AuthResult authResult) -> {
+                            try {
+                                FirebaseUser fbUser = authResult != null ? authResult.getUser() : FirebaseAuth.getInstance().getCurrentUser();
+                                AdditionalUserInfo extra = authResult != null ? authResult.getAdditionalUserInfo() : null;
+                                String email = fbUser != null && fbUser.getEmail() != null ? fbUser.getEmail() : "";
+                                String displayName = fbUser != null && fbUser.getDisplayName() != null ? fbUser.getDisplayName() : "";
+                                String rawPhotoUrl = getFirebaseUserPhotoUrl(null);
+                                if (extra != null && extra.getProfile() != null) {
+                                    Map<String, Object> prof = extra.getProfile();
+                                    Object picObj = prof.get("picture");
+                                    if ((rawPhotoUrl == null || rawPhotoUrl.isEmpty()) && picObj instanceof String && !((String) picObj).trim().isEmpty()) {
+                                        rawPhotoUrl = ((String) picObj).trim();
+                                    }
+                                    Object nameObj = prof.get("name");
+                                    if (displayName.isEmpty() && nameObj instanceof String) {
+                                        displayName = ((String) nameObj).trim();
+                                    }
+                                    Object emailObj = prof.get("email");
+                                    if (email.isEmpty() && emailObj instanceof String) {
+                                        email = ((String) emailObj).trim();
+                                    }
+                                }
+                                String upgradedPhotoUrl = upgradeGooglePhotoUrl(rawPhotoUrl);
+                                String photoDataUrl = downloadBestGooglePhotoDataUrl(rawPhotoUrl);
+
+                                JSONObject payload = new JSONObject();
+                                payload.put("ok", true);
+                                payload.put("provider", "google-oauth");
+                                payload.put("email", email);
+                                payload.put("name", !displayName.isEmpty() ? displayName : (!email.isEmpty() ? email.split("@")[0] : "Google Player"));
+                                if (fbUser != null && fbUser.getUid() != null) {
+                                    payload.put("googleId", fbUser.getUid());
+                                }
+                                if (photoDataUrl != null) {
+                                    payload.put("picture", photoDataUrl);
+                                } else if (upgradedPhotoUrl != null) {
+                                    payload.put("picture", upgradedPhotoUrl);
+                                } else if (rawPhotoUrl != null) {
+                                    payload.put("picture", rawPhotoUrl);
+                                } else {
+                                    payload.put("picture", JSONObject.NULL);
+                                }
+                                if (upgradedPhotoUrl != null || rawPhotoUrl != null) {
+                                    payload.put("pictureUrl", upgradedPhotoUrl != null ? upgradedPhotoUrl : rawPhotoUrl);
+                                }
+                                dispatchGoogleSignInResult(payload);
+                            } catch (Exception e) {
+                                FirebaseCrashlytics.getInstance().recordException(e);
+                                dispatchGoogleSignInError("Could not read Firebase Google profile: " + e.getMessage());
+                            }
+                        })
+                        .addOnFailureListener(e -> {
+                            String msg = e != null && e.getMessage() != null ? e.getMessage() : "";
+                            if (msg.toLowerCase().contains("cancel") || msg.toLowerCase().contains("closed")) {
+                                dispatchGoogleSignInCancelled();
+                                return;
+                            }
+                            FirebaseCrashlytics.getInstance().log("Firebase Google OAuth fallback error: " + msg);
+                            if (fallbackToAccountPickerOnFail) {
+                                launchAndroidAccountChooser();
+                            } else {
+                                dispatchGoogleSignInError(msg);
+                            }
+                        });
+            } catch (Exception e) {
+                FirebaseCrashlytics.getInstance().recordException(e);
+                if (fallbackToAccountPickerOnFail) {
+                    launchAndroidAccountChooser();
+                } else {
+                    dispatchGoogleSignInError(e.getMessage());
+                }
+            }
+        });
     }
 
     private void dispatchGoogleSignInCancelled() {
@@ -413,10 +562,11 @@ public class MainActivity extends BridgeActivity {
                                 }
                                 FirebaseCrashlytics.getInstance().log("CredentialManager fallback: " + e.getMessage());
                                 if (explicitButtonTap && !useGoogleIdOptionFallback) {
-                                    // Retry once with GetGoogleIdOption before falling back to email-only Account Picker
+                                    // Retry once with GetGoogleIdOption before trying Firebase Google OAuth Custom Tab
                                     launchCredentialManagerGoogleSignIn(webClientId, true, true);
                                 } else if (explicitButtonTap) {
-                                    launchAndroidAccountChooser();
+                                    // Firebase Google OAuth Custom Tab guarantees full Google profile + photo
+                                    launchFirebaseGoogleOAuthSignIn(true);
                                 } else {
                                     dispatchGoogleSignInError(e.getMessage());
                                 }
@@ -428,7 +578,7 @@ public class MainActivity extends BridgeActivity {
                 if (explicitButtonTap && !useGoogleIdOptionFallback) {
                     launchCredentialManagerGoogleSignIn(webClientId, true, true);
                 } else if (explicitButtonTap) {
-                    launchAndroidAccountChooser();
+                    launchFirebaseGoogleOAuthSignIn(true);
                 } else {
                     dispatchGoogleSignInError(e.getMessage());
                 }
@@ -465,8 +615,8 @@ public class MainActivity extends BridgeActivity {
                 try {
                     FirebaseUser fbUser = FirebaseAuth.getInstance().getCurrentUser();
                     if (fbUser != null) {
-                        if ((rawPhotoUrl == null || rawPhotoUrl.trim().isEmpty()) && fbUser.getPhotoUrl() != null) {
-                            rawPhotoUrl = fbUser.getPhotoUrl().toString();
+                        if (rawPhotoUrl == null || rawPhotoUrl.trim().isEmpty()) {
+                            rawPhotoUrl = getFirebaseUserPhotoUrl(null);
                         }
                         if ((displayName == null || displayName.trim().isEmpty()) && fbUser.getDisplayName() != null) {
                             displayName = fbUser.getDisplayName();
@@ -475,7 +625,7 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception ignored) {}
 
                 String upgradedPhotoUrl = upgradeGooglePhotoUrl(rawPhotoUrl);
-                String photoDataUrl = downloadPhotoAsDataUrl(upgradedPhotoUrl);
+                String photoDataUrl = downloadBestGooglePhotoDataUrl(rawPhotoUrl);
 
                 JSONObject payload = new JSONObject();
                 payload.put("ok", true);
@@ -486,11 +636,13 @@ public class MainActivity extends BridgeActivity {
                     payload.put("picture", photoDataUrl);
                 } else if (upgradedPhotoUrl != null) {
                     payload.put("picture", upgradedPhotoUrl);
+                } else if (rawPhotoUrl != null) {
+                    payload.put("picture", rawPhotoUrl);
                 } else {
                     payload.put("picture", JSONObject.NULL);
                 }
-                if (upgradedPhotoUrl != null) {
-                    payload.put("pictureUrl", upgradedPhotoUrl);
+                if (upgradedPhotoUrl != null || rawPhotoUrl != null) {
+                    payload.put("pictureUrl", upgradedPhotoUrl != null ? upgradedPhotoUrl : rawPhotoUrl);
                 }
                 payload.put("idToken", idToken != null ? idToken : "");
                 dispatchGoogleSignInResult(payload);
@@ -506,22 +658,19 @@ public class MainActivity extends BridgeActivity {
     private void syncGooglePhotoAsync(String webClientId, String existingPhotoUrl) {
         credExecutor.execute(() -> {
             try {
-                String candidateUrl = upgradeGooglePhotoUrl(existingPhotoUrl);
-                if (candidateUrl == null) {
-                    try {
-                        FirebaseUser fbUser = FirebaseAuth.getInstance().getCurrentUser();
-                        if (fbUser != null && fbUser.getPhotoUrl() != null) {
-                            candidateUrl = upgradeGooglePhotoUrl(fbUser.getPhotoUrl().toString());
-                        }
-                    } catch (Exception ignored) {}
-                }
+                String rawCandidate = (existingPhotoUrl != null && !existingPhotoUrl.trim().isEmpty())
+                        ? existingPhotoUrl.trim()
+                        : getFirebaseUserPhotoUrl(null);
+                String candidateUrl = upgradeGooglePhotoUrl(rawCandidate);
 
-                if (candidateUrl != null) {
-                    String dataUrl = downloadPhotoAsDataUrl(candidateUrl);
+                if (rawCandidate != null && (candidateUrl != null || rawCandidate.startsWith("https://"))) {
+                    String dataUrl = downloadBestGooglePhotoDataUrl(rawCandidate);
                     JSONObject payload = new JSONObject();
-                    payload.put("ok", dataUrl != null);
+                    payload.put("ok", dataUrl != null || candidateUrl != null);
                     if (dataUrl != null) payload.put("picture", dataUrl);
-                    payload.put("pictureUrl", candidateUrl);
+                    else if (candidateUrl != null) payload.put("picture", candidateUrl);
+                    else payload.put("picture", rawCandidate);
+                    payload.put("pictureUrl", candidateUrl != null ? candidateUrl : rawCandidate);
                     dispatchGooglePhotoResult(payload);
                     return;
                 }
@@ -554,12 +703,13 @@ public class MainActivity extends BridgeActivity {
                                                     Uri pUri = gc.getProfilePictureUri();
                                                     String raw = pUri != null ? pUri.toString() : extractJwtField(gc.getIdToken(), "picture");
                                                     String upgraded = upgradeGooglePhotoUrl(raw);
-                                                    String dataUrl = downloadPhotoAsDataUrl(upgraded);
+                                                    String dataUrl = downloadBestGooglePhotoDataUrl(raw);
                                                     JSONObject out = new JSONObject();
-                                                    out.put("ok", dataUrl != null || upgraded != null);
+                                                    out.put("ok", dataUrl != null || upgraded != null || raw != null);
                                                     if (dataUrl != null) out.put("picture", dataUrl);
                                                     else if (upgraded != null) out.put("picture", upgraded);
-                                                    if (upgraded != null) out.put("pictureUrl", upgraded);
+                                                    else if (raw != null) out.put("picture", raw);
+                                                    if (upgraded != null || raw != null) out.put("pictureUrl", upgraded != null ? upgraded : raw);
                                                     if (gc.getDisplayName() != null) out.put("name", gc.getDisplayName());
                                                     dispatchGooglePhotoResult(out);
                                                     return;
@@ -675,7 +825,7 @@ public class MainActivity extends BridgeActivity {
             if (!webClientId.isEmpty()) {
                 launchCredentialManagerGoogleSignIn(webClientId, explicitButtonTap);
             } else if (explicitButtonTap) {
-                launchAndroidAccountChooser();
+                launchFirebaseGoogleOAuthSignIn(true);
             } else {
                 // On startup auto-prompt without a Web Client ID yet, let the official startup modal present the button
                 dispatchGoogleSignInError("NEEDS_USER_TAP");
