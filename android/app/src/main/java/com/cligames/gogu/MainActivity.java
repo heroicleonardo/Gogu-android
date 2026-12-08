@@ -65,6 +65,21 @@ public class MainActivity extends BridgeActivity {
     private ActivityResultLauncher<String> notificationPermissionLauncher;
 
     @Override
+    protected void load() {
+        // Attach all JS bridges BEFORE super.load() calls webView.loadUrl(...),
+        // because Android WebView only exposes interfaces added before page load begins.
+        WebView webView = findViewById(com.getcapacitor.android.R.id.webview);
+        if (webView != null) {
+            FirebaseCrashlytics crashlytics = FirebaseCrashlytics.getInstance();
+            webView.addJavascriptInterface(new CrashlyticsBridge(crashlytics), "GoguNativeCrashlytics");
+            webView.addJavascriptInterface(new NativeAuthBridge(), "GoguNativeAuth");
+            webView.addJavascriptInterface(new NativeGoogleSignInBridge(), "GoguNativeGoogleSignIn");
+            webView.addJavascriptInterface(new NativeNotificationsBridge(), "GoguNativeNotifications");
+        }
+        super.load();
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -107,14 +122,6 @@ public class MainActivity extends BridgeActivity {
                 new ActivityResultContracts.RequestPermission(),
                 granted -> dispatchNotificationPermissionResult(Boolean.TRUE.equals(granted))
         );
-
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            WebView webView = getBridge().getWebView();
-            webView.addJavascriptInterface(new CrashlyticsBridge(crashlytics), "GoguNativeCrashlytics");
-            webView.addJavascriptInterface(new NativeAuthBridge(), "GoguNativeAuth");
-            webView.addJavascriptInterface(new NativeGoogleSignInBridge(), "GoguNativeGoogleSignIn");
-            webView.addJavascriptInterface(new NativeNotificationsBridge(), "GoguNativeNotifications");
-        }
 
         handleIncomingIntent(getIntent());
     }

@@ -24,9 +24,9 @@
   function getDefaultRedirectUri() {
     if (isNativeAndroidApp()) return ANDROID_NATIVE_REDIRECT;
     if (typeof window === 'undefined' || !window.location) return 'https://playgogu.web.app/';
-    const { origin, pathname, protocol, hostname } = window.location;
-    if (/^https?:$/i.test(protocol) && hostname !== 'localhost') {
-      return `${origin}${pathname || '/'}`;
+    const { origin, protocol, hostname } = window.location;
+    if (/^https?:$/i.test(protocol) && hostname !== 'localhost' && hostname !== '127.0.0.1') {
+      return `${origin}/`;
     }
     return 'https://playgogu.web.app/';
   }
