@@ -74,6 +74,16 @@
     },
   };
 
+  // Bespoke Higgsfield Obsidian Neon card artwork (512x683 portrait)
+  const HIGGSFIELD_CARD_BACK = 'assets/cards/gogu-card-back.jpg';
+  const HIGGSFIELD_OBSIDIAN_FACES = {
+    crimson: 'assets/cards/gogu-face-crimson.jpg',
+    cobalt: 'assets/cards/gogu-face-cobalt.jpg',
+    emerald: 'assets/cards/gogu-face-emerald.jpg',
+    amber: 'assets/cards/gogu-face-amber.jpg',
+    wild: 'assets/cards/gogu-face-wild.jpg',
+  };
+
   // All built-in themes keep cobalt at unified #2B7FFF so blue cards are consistent everywhere
   const PRESET_THEMES = [
     // === CLASSIC (4) ===
@@ -88,9 +98,9 @@
       tableAccent: '#0d2228',
       cardBorderColor: '#1e293b',
       cardBackStyle: 'radial-gradient(circle at 50% 46%, #182948 0%, #0b1324 58%, #050912 100%)',
-      faceOverlayOpacity: 0.35,
+      faceOverlayOpacity: 0.08,
       palette: { crimson: '#EF4444', cobalt: '#2B7FFF', emerald: '#22C55E', amber: '#F59E0B', wild: '#A855F7' },
-      images: { cardBack: null, cardFace: null, tableMat: null, colorFaces: {}, shapes: {} },
+      images: { cardBack: HIGGSFIELD_CARD_BACK, cardFace: null, tableMat: null, colorFaces: { ...HIGGSFIELD_OBSIDIAN_FACES }, shapes: {} },
     },
     {
       id: 'neon-arcade',
@@ -150,12 +160,12 @@
       version: THEME_SCHEMA_VERSION,
       tableBgColor: '#0b1120',
       tableAccent: '#1e293b',
-      cardBorderColor: '#ffffff',
+      cardBorderColor: '#1e293b',
       cardBackStyle: 'conic-gradient(from 45deg, #dc2626, #2B7FFF, #eab308, #16a34a, #dc2626)',
-      faceOverlayOpacity: 0.12,
+      faceOverlayOpacity: 0.08,
       palette: { crimson: '#EF4444', cobalt: '#2B7FFF', emerald: '#22C55E', amber: '#FACC15', wild: '#9333EA' },
       colorBadges: { ...ELEMENT_COLOR_BADGES },
-      images: { cardBack: ELEMENT_SEASON_BACKS.allElements, cardFace: null, tableMat: null, colorFaces: { ...ELEMENT_COLOR_FACES }, shapes: {} },
+      images: { cardBack: HIGGSFIELD_CARD_BACK, cardFace: null, tableMat: null, colorFaces: { ...HIGGSFIELD_OBSIDIAN_FACES }, shapes: {} },
     },
     {
       id: 'element-fire',
@@ -292,6 +302,7 @@
   function isSafeDataImageUrl(value) {
     if (value === null || value === undefined || value === '') return true;
     if (typeof value !== 'string') return false;
+    if (/^assets\/cards\/[a-z0-9_-]+\.(png|jpe?g|webp|gif|svg)$/i.test(value)) return true;
     return /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(value);
   }
 
@@ -307,6 +318,7 @@
     base.author = 'Player';
     base.builtin = false;
     base.version = THEME_SCHEMA_VERSION;
+    base.images = { cardBack: null, cardFace: null, tableMat: null, colorFaces: {}, shapes: {} };
     base.updatedAt = new Date().toISOString();
     return base;
   }

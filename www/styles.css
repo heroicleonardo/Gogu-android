@@ -3458,6 +3458,44 @@ body.android-app {
   filter: drop-shadow(0 0 10px rgba(96, 165, 250, 0.78));
 }
 
+/* Higgsfield Illustrated Obsidian Card Faces: let the ornate medallion frame the glowing shape cleanly */
+.gogu-card.higgsfield-art-card {
+  border: 2.5px solid #1e293b;
+  box-shadow:
+    0 0 0 1px rgba(148, 163, 184, 0.28),
+    0 0 16px var(--card-glow-soft, rgba(43, 127, 255, 0.3)),
+    0 12px 26px rgba(0, 0, 0, 0.72);
+}
+
+.gogu-card.higgsfield-art-card .gogu-card-oval {
+  width: 70%;
+  height: 58%;
+  transform: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(5, 9, 18, 0.35) 0%, rgba(5, 9, 18, 0.08) 65%, transparent 100%);
+  border: none;
+  box-shadow: none;
+}
+
+.gogu-card.higgsfield-art-card .gogu-card-center-art {
+  width: 74%;
+  height: 74%;
+  transform: none;
+  color: #ffffff;
+  filter: drop-shadow(0 0 8px var(--card-glow, rgba(43, 127, 255, 0.72))) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+}
+
+.gogu-card.higgsfield-art-card .gogu-card-corner {
+  color: #ffffff;
+  filter: drop-shadow(0 0 5px var(--card-glow, rgba(43, 127, 255, 0.75))) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.95));
+}
+
+.gogu-card.higgsfield-art-card .gogu-card-label {
+  color: #f8fafc;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px var(--card-glow, rgba(43, 127, 255, 0.7)), 0 1px 3px rgba(0, 0, 0, 0.98);
+}
+
 /* Playable card lift with glowing golden + card-color aura */
 .hand-card-btn.playable .gogu-card.promo-obsidian-card {
   box-shadow:

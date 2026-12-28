@@ -72,7 +72,8 @@
     const cardEl = document.createElement('div');
     const cleanFx = (typeof effectId === 'string' && effectId && effectId !== 'none') ? ` fx-${effectId}` : ' fx-none';
     const accentHex = card.color === 'cobalt' ? C.COLOR_META.cobalt.hex : (card.color === 'wild' ? '#60A5FA' : baseHex);
-    cardEl.className = `gogu-card color-${card.color}${cleanFx}${faceImg ? ' has-face-img' : ' promo-obsidian-card'}`;
+    const isHiggsfieldArt = typeof faceImg === 'string' && faceImg.startsWith('assets/cards/');
+    cardEl.className = `gogu-card color-${card.color}${cleanFx}${faceImg ? ' has-face-img' : ' promo-obsidian-card'}${isHiggsfieldArt ? ' higgsfield-art-card' : ''}`;
     cardEl.style.setProperty('--card-accent', accentHex);
     cardEl.style.setProperty('--card-glow', hexToRgba(accentHex, 0.58));
     cardEl.style.setProperty('--card-glow-soft', hexToRgba(accentHex, 0.24));
